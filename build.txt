@@ -1,0 +1,9 @@
+displayName = Gravebound
+author = FatGoats
+version = 3.2.1
+homepage = https://fatgoats.xyz
+includeSource = true
+hideCode = false
+hideResources = false
+side = Both
+buildIgnore = *.csproj, *.user, obj\*, bin\*, .vs\*, *.sln, *.md, tools\*, installer\*, dist\*, *.bat, *.tmod

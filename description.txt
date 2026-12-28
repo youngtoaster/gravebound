@@ -1,0 +1,9 @@
+Gravebound replaces vanilla multiplayer death and respawn with a server-authoritative Spirit-Anchor, Haunt-Switching, Revive Ritual, and Total-Server-Wipe Hell Prison Break system.
+
+Features:
+- Solo Safety: When only 1 player is online, normal Terraria respawn is preserved so you are never soft-locked.
+- Wandering Spirit Mode: Fallen players become translucent ash-blue ghosts, tether to the closest living player with a glowing spectral chain, phase through solid tiles within the tether radius, drop Ghost Lantern pings for the living, and grant nearby anchors the Spirit's Hum buff.
+- Natural Ghost Grouping: Subsequent fallen players automatically join the last fallen ghost's position, and every ghost can independently switch anchors via the floating Anchor-Swap HUD.
+- Revive Rituals & Items: Place a gothic Revive Temple Altar to hold a 10-second tithe ritual under wraith assault, or ring a Soul Tether Bell / burn Lazarus Incense to raise your allies.
+- Total Server Wipe — The Ashen Gaol: If every online player falls while 2+ players are connected, the entire server is dragged to an indestructible Underworld prison with their gear safely stored in the persistent Confiscation Vault. Mine Brimstone Ore for Hell-Scrip, trade with the Demon Warden, recover your gear, defeat the Warden of the Pit, and complete the ritual at The Black Chapel to break free!
+- Admin/Test Commands: /gb_status, /gb_reviveall, /gb_sendprison, /gb_clearprison, /gb_spawnwarden, /gb_ghost.
