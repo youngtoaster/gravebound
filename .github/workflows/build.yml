@@ -1,6 +1,7 @@
 name: Build Gravebound
 on:
   push:
+    branches: ['**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -8,6 +9,8 @@ jobs:
   mod:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      version: ${{ steps.mod_info.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,8 +36,88 @@ jobs:
           ln -sf libSDL2-2.0.so.0 "$native/libSDL2.so"
           export LD_LIBRARY_PATH="$native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           dotnet build Gravebound/Gravebound.csproj -c Release -p:TmlDir="$PWD/tml" -p:ExtraBuildModFlags="-tmlsavedirectory $PWD/save"
+      - name: Verify the package name and version
+        id: mod_info
+        run: |
+          python3 - <<'PYTHON'
+          import os, re
+          from pathlib import Path
+          version, = re.findall(r'(?m)^version\s*=\s*([0-9]+(?:\.[0-9]+){1,3})\s*$', Path('Gravebound/build.txt').read_text())
+          with Path('save/Mods/Gravebound.tmod').open('rb') as mod:
+              def field():
+                  return mod.read(int.from_bytes(mod.read(1), 'little')).decode()
+              assert mod.read(4) == b'TMOD'
+              loader = field()
+              mod.seek(20 + 256 + 4, 1)  # hash, signature, payload length
+              assert field() == 'Gravebound' and field() == version
+          print(f'Gravebound {version} for tModLoader {loader}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'version={version}', file=output)
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
           name: Gravebound
           path: save/Mods/Gravebound.tmod
           if-no-files-found: error
+
+  release:
+    name: Publish and verify Gravebound.tmod
+    needs: mod
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: gravebound-releases
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gravebound
+      - name: Publish the tested package to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.mod.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Gravebound.tmod
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+          api="repos/$GH_REPO"
+          main=$(gh api "$api/commits/main" --jq .sha)
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this older build."
+            exit 0
+          fi
+
+          # Leave published tags in place when the version in build.txt is reused.
+          tag="v$VERSION"
+          tags=$(gh api "$api/git/matching-refs/tags/$tag" --paginate --jq '.[] | [.ref, .object.sha] | @tsv')
+          target() { awk -v ref="refs/tags/$1" '$1 == ref { print $2 }' <<< "$tags"; }
+          if [[ -n "$(target "$tag")" && "$(target "$tag")" != "$GITHUB_SHA" ]]; then
+            tag="$tag-build.$GITHUB_RUN_NUMBER"
+          fi
+          existing=$(target "$tag")
+          [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
+
+          if ! gh release view "$tag" --json id >/dev/null 2>&1; then
+            summary=$(gh api "$api/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
+            if [[ "$tag" == "v$VERSION" ]]; then
+              # A version may supply a player-facing changelog instead of the commit subject.
+              notes=$(gh api "$api/contents/.github/releases/$VERSION.md?ref=$GITHUB_SHA" --jq .content 2>/dev/null | base64 -d) || notes=""
+              summary=${notes:-$summary}
+            fi
+            printf '%s\n\n%s\n' "$summary" 'Install Gravebound.tmod in your tModLoader Mods folder. Use this same build on the server and every client.' > notes.md
+            gh release create "$tag" Gravebound.tmod --target "$GITHUB_SHA" --latest \
+              --title "Gravebound $tag" --notes-file notes.md
+          fi
+
+          # Check the actual published bytes and the stable download destination.
+          gh release download "$tag" --pattern Gravebound.tmod --dir verified
+          cmp Gravebound.tmod verified/Gravebound.tmod
+          latest=$(gh api "$api/releases/latest" --jq .tag_name)
+          test "$latest" = "$tag"
+          gh release view "$tag" --json url,assets --jq '.url, (.assets[] | select(.name == "Gravebound.tmod") | .url)'
+          sha256sum verified/Gravebound.tmod

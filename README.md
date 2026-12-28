@@ -7,7 +7,9 @@
   <strong>by FatGoats</strong> — Multiplayer-first Terraria tModLoader 1.4.4+ death, spirit-anchor, revival quest, and Hell Prison Break overhaul.
 </p>
 
-## 3.3.0 source update
+[**Download Gravebound.tmod**](https://github.com/youngtoaster/gravebound/releases/latest/download/Gravebound.tmod) · [All releases](https://github.com/youngtoaster/gravebound/releases)
+
+## 3.3.0 update
 
 The three cinematics run on gameplay ticks. Only the affected players see the full-screen scene. Each client shows up to eight actors, always including its own character. Larger groups still transfer together. Banishment and revival items spend a charge after the server accepts a target.
 
@@ -103,6 +105,12 @@ Use these client-side chat commands in a safe area. A preview displays your own 
 | `/gb_givebooks` | Spawn both Pentagram Seal & Portal of Damnation |
 
 ---
+
+## Publishing releases
+
+Successful builds of the current `main` commit publish `Gravebound.tmod` to [GitHub Releases](https://github.com/youngtoaster/gravebound/releases). The workflow downloads the published asset, compares it with the build and checks the Latest release. Other branches only build and test.
+
+For a new version, update `version` in `build.txt` and optionally add notes in `.github/releases/<version>.md`. When a version tag already points to an earlier commit, a new build gets a suffix such as `-build.42` so the earlier release remains intact.
 
 ## Developer checks
 
