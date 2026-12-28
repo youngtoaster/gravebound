@@ -54,6 +54,8 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print(f'version={version}', file=output)
           PYTHON
+      - name: Load Gravebound in headless tModLoader and verify native recipes
+        run: python3 Gravebound/tools/test_server.py tml save
       - uses: actions/upload-artifact@v4
         with:
           name: Gravebound

@@ -43,6 +43,16 @@ namespace Gravebound.Common.Systems
         internal static bool Contains<T>(Player p) where T : ModItem => p.HasItem(ModContent.ItemType<T>());
         public override void Unload() => Entries.Clear();
 
+        public override void PostSetupRecipes()
+        {
+            if (!Main.dedServ) return;
+            var enabled = Main.recipe.Take(Recipe.numRecipes)
+                .Where(recipe => recipe != null && recipe.Mod == Mod && !recipe.Disabled && recipe.requiredTile.Count == 0)
+                .ToList();
+            int results = enabled.Select(recipe => recipe.createItem.type).Distinct().Count();
+            Console.WriteLine($"Gravebound recipes loaded: {enabled.Count} enabled, {results} distinct items");
+        }
+
         public override void AddRecipes()
         {
             Entries.Clear();

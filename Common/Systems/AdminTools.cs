@@ -89,7 +89,7 @@ namespace Gravebound.Common.Systems
 
             void Give(int type, int quantity)
             {
-                int limit = Terraria.GameContent.ContentSamples.ItemsByType[type].maxStack;
+                int limit = Terraria.ID.ContentSamples.ItemsByType[type].maxStack;
                 player.QuickSpawnItem(player.GetSource_Misc("GraveboundTest"), type, Math.Clamp(quantity, 1, Math.Max(1, limit)));
             }
             void Kit(Blueprint recipe)
