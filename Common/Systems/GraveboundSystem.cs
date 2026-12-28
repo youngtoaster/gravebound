@@ -557,7 +557,7 @@ namespace Gravebound.Common.Systems
 
                 TickQuest();
 
-                // Living Hell Citadel atmosphere: drifting embers & ash motes + district transition banner
+                // Gaol atmosphere: drifting embers & ash motes + district transition banner
                 if (PrisonGenerated && PrisonTileBounds != Rectangle.Empty && Main.LocalPlayer != null && Main.LocalPlayer.active)
                 {
                     int ptx = (int)(Main.LocalPlayer.Center.X / 16f);
@@ -1050,7 +1050,7 @@ namespace Gravebound.Common.Systems
         }
 
         // Search outward in tile columns and stop as soon as all unvisited columns
-        // are farther away. Most work bench queries finish within a few columns.
+        // are farther away. The selected altar must still have a valid footprint.
         private static Vector2 FindNearestStation(Vector2 origin, int type, out bool found)
         {
             bool altar = type == ModContent.TileType<ReviveTempleAltar>();
@@ -2142,7 +2142,7 @@ namespace Gravebound.Common.Systems
                 sb.End();
             }
 
-            // 5. Closest Revival / Work Bench Waypoint indicator (shown during BRING THEM BACK! quest or Compass use)
+            // 5. Closest Revival Altar indicator (shown during BRING THEM BACK! quest or Compass use)
             if (_reviveWaypointActive && Main.LocalPlayer != null && Main.LocalPlayer.active
                 && PortalCutsceneSystem.Instance?.IsPlaying != true)
             {

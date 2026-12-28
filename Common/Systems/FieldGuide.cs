@@ -211,7 +211,7 @@ namespace Gravebound.Common.Systems
                 if (Button(288,326,218,47,"Confirm",warn:true)) { Close(false); AdminTools.Request(confirm.Action); }
                 return true;
             }
-            string[] tabs = { "Items & recipes","Travel","Encounters","Testing","Scenes" };
+            string[] tabs = { "Items & recipes","Travel","Encounters","Testing","Previews" };
             if (_admin)
             {
                 for (int i=0; i<tabs.Length; i++)
@@ -378,7 +378,10 @@ namespace Gravebound.Common.Systems
                     Close(false);
                     PortalCutsceneSystem.Instance?.StartCutscene(actors,(CutsceneMode)i,true);
                 }
-            Label("Type /gb_scene stop to end a preview early.",22,388,660,Gold);
+            Label("Stop a scene with /gb_scene stop. Practice uses your real inventory.",22,346,677,Gold);
+            if (Button(17,390,229,46,"Practice rescue")) { Close(false); GraveboundSystem.Instance.Practice(1); }
+            if (Button(255,390,229,46,"Practice banishment")) { Close(false); GraveboundSystem.Instance.Practice(2); }
+            if (Button(493,390,229,46,"End practice")) { Close(false); GraveboundSystem.Instance.Practice(0); }
         }
 
         private static void DrawObjective(Player p)

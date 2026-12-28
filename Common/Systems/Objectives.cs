@@ -36,16 +36,35 @@ namespace Gravebound.Common.Systems
             if (!banish && RecipeBook.Contains<AltarTempleCompass>(Main.LocalPlayer)) NotifyLocalCompassOwned();
         }
 
+        internal void Practice(int mode)
+        {
+            if (_questActive && _questPlayer >= 0)
+            {
+                Main.NewText("Finish your active spirit quest before starting practice.", Color.Gold);
+                return;
+            }
+            ResetQuest();
+            if (mode == 0) return;
+            _questActive = true;
+            _questName = "PRACTICE";
+            _questStage = mode == 1 ? 1 : 3;
+            Main.NewText("Practice tracks your inventory. No spirit, gear or ritual is created.", Color.Gold);
+        }
+
         private void TickQuest()
         {
             Player p = Main.LocalPlayer;
             if (p == null || !p.active) return;
             if (_questActive)
             {
-                var ally = Main.player[_questPlayer];
                 var mp = p.GetModPlayer<GraveboundPlayer>();
-                if (mp.inHellPrison || mp.isGhost || !ally.active || ally.name != _questName ||
-                    !ally.GetModPlayer<GraveboundPlayer>().isGhost) { ResetQuest(); return; }
+                if (mp.inHellPrison || mp.isGhost) { ResetQuest(); return; }
+                if (_questPlayer >= 0)
+                {
+                    var ally = Main.player[_questPlayer];
+                    if (!ally.active || ally.name != _questName || !ally.GetModPlayer<GraveboundPlayer>().isGhost)
+                    { ResetQuest(); return; }
+                }
                 if ((_questStage == 2 || _questStage == 4) && !RecipeBook.Contains<AltarTempleCompass>(p))
                 {
                     _questStage = 1;
@@ -93,6 +112,8 @@ namespace Gravebound.Common.Systems
             if (_questStage == 3)
             {
                 bool hasSpell = RecipeBook.Contains<HellfirePentagramTome>(p) || RecipeBook.Contains<AbyssalPortalTome>(p);
+                if (_questPlayer < 0 && hasSpell)
+                    return ("BANISH   /   PRACTICE", "Spell ready", "Use Previews to end practice. No spell was spent.");
                 return ("BANISH   /   " + _questName, hasSpell ? "Use the seal or portal tome" : "Craft a Pentagram Seal or Portal of Damnation",
                     hasSpell ? "Right-click the spirit to change your choice." : "Seal   " + RecipeBook.For<HellfirePentagramTome>().Progress(p));
             }
@@ -101,6 +122,8 @@ namespace Gravebound.Common.Systems
                 return (title, "Craft the Altar Temple Compass by hand", RecipeBook.For<AltarTempleCompass>().Progress(p));
             if (_questStage == 4)
                 return (title, "Place a Revive Temple Altar, then use the compass", RecipeBook.For<ReviveTempleAltarItem>().Progress(p));
+            if (_questPlayer < 0 && Vector2.Distance(p.Center, _reviveWaypointPos) <= 128f)
+                return (title, "Practice complete", "Use Previews to end practice. No tithe was paid.");
             return (title, "Revive altar   •   " + Direction(p, _reviveWaypointPos),
                 $"Right-click   •   {cfg.AltarTitheSilver} silver   •   Hold for {cfg.RitualDurationSeconds}s");
         }

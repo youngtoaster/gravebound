@@ -81,6 +81,8 @@ namespace Gravebound.Common.Players
         public override void OnEnterWorld()
         {
             _wasSentKey = false;
+            AdminReturn = null;
+            BanishKey = null;
             _deathRequestCooldown = 0;
 
             if (Main.netMode == NetmodeID.MultiplayerClient && Player.whoAmI == Main.myPlayer)
@@ -213,6 +215,12 @@ namespace Gravebound.Common.Players
             {
                 SendRegisterKey();
                 _wasSentKey = true;
+            }
+
+            if (Player.whoAmI == Main.myPlayer && FieldGuide.Visible)
+            {
+                Player.mouseInterface = true;
+                Player.controlUseTile = Player.controlUseItem = Player.controlThrow = false;
             }
 
             // Lock movement & actions cleanly during the Hell Portal drag & wake-up cutscene

@@ -9,13 +9,13 @@
 
 [**Download Gravebound.tmod**](https://github.com/youngtoaster/gravebound/releases/latest/download/Gravebound.tmod) · [All releases](https://github.com/youngtoaster/gravebound/releases)
 
-## 3.3.0 update
+## 3.4.0 • The Hollow Crown
 
-The three cinematics run on gameplay ticks. Only the affected players see the full-screen scene. Each client shows up to eight actors, always including its own character. Larger groups still transfer together. Banishment and revival items spend a charge after the server accepts a target.
+- Type `/gb_recipes` or use **Gravebound recipes** in the inventory to see every recipe, including those for which you lack ingredients. Pin one to the HUD to track it.
+- Use `/gb_map` for the prison floor plan. Inside the Hollow Crown it shows your position, district and guard alert status.
+- Use `/gb_admin` to open the host testing panel. **Travel** lets you visit a location with your equipment. **Testing → Serve sentence** runs actual imprisonment and confiscation.
 
-All 15 items have new icons. The 12 non-armor items, four NPCs, two altars and vault use six-frame sheets. The NPC portraits, armor, ore, buff icons and Ghost Lantern have also been refreshed.
-
-Use the same version on the server and every client. The mod packet format changed. Back up characters and worlds before testing a migration, especially with items still in the vault. Older saves use outstanding vault entries to identify prisoners on the first load.
+Update the host and every client together. Version 3.4 changes the multiplayer packets. Back up characters and worlds before testing. An existing prison keeps its original layout until an admin confirms **Testing → Rebuild prison**. That action replaces tiles within the saved 220 × 72 footprint. Stored gear remains in the vault.
 
 ## Features
 
@@ -31,40 +31,51 @@ Use the same version on the server and every client. The mod packet format chang
 - Press **Right-Click** or **`G`** as a ghost to drop a glowing **Ghost Lantern** beacon visible to living allies.
 - Staying within `200px` of your anchor grants the **Spirit's Hum** regen buff.
 
-### 3. Anchor Decision Popup (`Save Them` / `Send to Hell`)
-- When a ghost anchors to a living player, a **`SOUL TETHERED`** popup appears (right-click any ghost anytime to reopen it):
-  - **`Save Them`:** Launches the **`BRING THEM BACK!`** quest with an auto-sized live recipe checklist, pointing first to the closest **Work Bench** to craft the **Altar Temple Compass**, then guiding you to the world's distant **Revival Temple**!
-  - **`Send to Hell`:** Prompts you to craft a one-time-use banishment spellbook (**Pentagram Seal** or **Portal of Damnation**) to send the ghost into **The Ashen Gaol**.
+### 3. Anchor decisions
+
+Right-click a spirit to choose or change its quest. **Save Them** tracks bars and a fallen star for the hand-crafted compass. Carrying the compass locates the nearest revival altar. Follow the beacon, right-click the altar and stay in the circle. The objective shows the server's silver price and ritual time. An altar, bell or incense also works if there is no generated temple.
+
+**Send to Hell** tracks the Pentagram Seal and also accepts the Portal of Damnation. Use either tome to banish the selected spirit. Tracking stops when that character is rescued, leaves or becomes a prisoner.
 
 ### 4. Auto-Generated Distant Revival Temple & Sky-Ascension Cutscene
 - On first world load, a **`34×18` Gothic Revival Temple** spawns far from spawn (`42%–85%` toward the world edge).
-- Complete the 10-second tithe ritual at the animated **Revive Temple Altar** (or use **Soul Tether Bell** / **Lazarus Incense**) to trigger the full-screen **Celestial Wings Resurrection Cutscene** (ghost floats skyward → blinding flash restores human body → gently descends to land).
+- Complete the tithe ritual (10 seconds by default) at the animated **Revive Temple Altar** (or use **Soul Tether Bell** / **Lazarus Incense**) to trigger the full-screen **Celestial Wings Resurrection Cutscene** (ghost floats skyward → blinding flash restores human body → gently descends to land).
 
-### 5. Total Server Wipe — **The Ashen Gaol Citadel** (`220×72`, v4)
-- When all online players fall (`2+` connected), a full-screen **Hellfire Portal Demon-Hands Drag Cutscene** drags every ghost into **The Ashen Gaol** (multiple arms from one portal when multiple ghosts fall!), confiscates gear safely into the world-persisted `ConfiscationVault`, equips fitted **Burlap Prison Rags**, and wakes everyone up in **Cell Block A**.
-- Dying inside prison respawns you inside **Cell Block A** — never back to ghost mode or the surface.
-- Guards and the **Warden of the Pit** stay **passive until you attempt to escape** (attack a guard, unlock the vault, breach the cathedral, or light The Black Chapel).
-- **7 Connected City Districts:** Cell Block A, Brimstone Quarry & Foundry (regenerating `BrimstoneOre`, Hellforge, Anvil, Minecart Tracks), Ashen Market Plaza (Demon Warden merchant selling **Ashen Cleaver**, **Volcano**, **Healing Potions**, **Vault Lockpick**, pickaxes, revival items and rags), Guard Barracks, Undercroft Sewers (hidden contraband stash), Gilded Confiscation Vault Keep, and **The Black Chapel Cathedral**.
-- **Two escape routes** (Upper City or Undercroft Sewers) leading to **The Black Chapel Altar**.
-- **Hellbat Balance:** Vanilla Hellbat max HP is halved across all difficulties.
+### 5. The Ashen Gaol • Hollow Crown
 
----
+A total party wipe imprisons the group and stores each character's equipment in the world vault. You start in the western intake with rags and a pickaxe. The three decks are joined by three shafts with platforms every three blocks. Jump to climb and hold Down to drop through.
 
-## Crafting Recipes (Available Anywhere Once You Have Materials)
+| Floor | West | Center west | Center east | East |
+| --- | --- | --- | --- | --- |
+| Upper | The Hold | Watch Gallery | Hall of Sentences | Treasury and vault |
+| Middle | Foundry | Cinder Exchange | Chain Bridge | Choir Loft |
+| Lower | Brimstone Quarry | Smugglers' Walk | Warden's Pit | Black Chapel |
 
-| Item | Recipe | Effect |
-| --- | --- | --- |
-| **Altar Temple Compass** | `3 Iron/Lead Bars + 1 Fallen Star` | Points to closest Revival Temple Altar |
-| **Pentagram Seal** | `6 Stone + 4 Torches + 1 Fallen Star` | One-time spell: pentagram beam banishes ghost to Hell |
-| **Portal of Damnation** | `6 Stone + 4 Ash + 2 Fallen Stars` *(or `4 Obsidian + 2 Fallen Stars`)* | One-time spell: demon portal drags ghost to Hell |
-| **Soul Tether Bell** | `4 Iron/Lead + 2 Gold/Platinum + 2 Fallen Stars` | Revives 1 nearest ghost at 35% HP |
-| **Lazarus Incense** | `2 Soul Tether Bells + Life Crystal + Mana Crystal + 5 Hellstone Bars` | Revives up to 3 ghosts at 50% HP |
-| **Revive Temple Altar** | `20 Stone + 4 Torches + 3 Fallen Stars` | Placeable 10s revival ritual shrine |
-| **Vault Lockpick** | `3 Iron/Lead Bars` | Unlocks the Confiscation Vault |
-| **Hell-Scrip** | `3 Brimstone Chunks` | Prison currency accepted by Demon Warden |
-| **Brimstone Infusion** | `4 Brimstone Chunks + Bottled Water` | Heals 100 HP & grants Wrath |
+- Mine Brimstone and Hell-Scrip in the lower west. Ore regenerates while prisoners are present. The middle market sells gear and potions.
+- Use a lockpick at the vault, pay bail (15 Hell-Scrip by default) or defeat the Warden. Recovering equipment before the escape is optional.
+- Opening the vault, striking a guard or Warden, or reaching the chapel triggers the alarm. The lower east altar frees the party after a successful ritual. Allies outside may perform a rescue at a placed Black Chapel altar after the Warden falls.
 
----
+## Crafting recipes
+
+All 19 recipes are crafted by hand. The guide shows what you carry, even before the native crafting list offers the result. **Open crafting** returns to Terraria's inventory. Bars marked Iron/Lead can be mixed.
+
+| Item | Materials |
+| --- | --- |
+| Altar Temple Compass | 2 Iron/Lead Bars + 1 Fallen Star |
+| Revive Temple Altar | 24 Stone Blocks + 6 Torches + 2 Fallen Stars |
+| Soul Tether Bell | 3 Iron/Lead Bars + 2 Silver Bars + 1 Fallen Star, or use 2 Tungsten Bars instead of silver |
+| Lazarus Incense | 1 Soul Tether Bell + 1 Life Crystal + 3 Fallen Stars |
+| Pentagram Seal | 8 Stone Blocks + 3 Torches + 1 Fallen Star |
+| Portal of Damnation | 8 Stone Blocks + 3 Ash Blocks + 1 Fallen Star, or 5 Obsidian + 1 Fallen Star |
+| 3 Brimstone Chunks | 6 Ash Blocks + 2 Obsidian |
+| 2 Hell-Scrip | 4 Brimstone Chunks |
+| Vault Lockpick | 2 Iron/Lead Bars + 1 Chain, or 6 Brimstone Chunks + 3 Hell-Scrip |
+| Brimstone Infusion | 2 Brimstone Chunks + 1 Bottled Water, or 3 Brimstone Chunks + 1 Hell-Scrip |
+| Ashen Cleaver | 8 Brimstone Chunks + 4 Hell-Scrip |
+| Black Chapel Altar | 12 Obsidian + 10 Brimstone Chunks + 5 Hell-Scrip |
+| Burlap Prison Hood | 1 Brimstone Chunk + 1 Hell-Scrip |
+| Burlap Prison Tunic | 3 Brimstone Chunks + 1 Hell-Scrip |
+| Burlap Prison Trousers | 2 Brimstone Chunks + 1 Hell-Scrip |
 
 ## Build and installation
 
@@ -85,7 +96,13 @@ Use these client-side chat commands in a safe area. A preview displays your own 
 | `/gb_scene revive 3` | Three spirits ascend, transform and land. |
 | `/gb_scene stop` | Close a local preview. This cannot cancel an actual transfer. |
 
-## Admin & Testing Commands
+## Admin and testing commands
+
+`/gb_admin` is available in single-player and to the Host & Play host. On a dedicated server, enter `gb_access list` in the **server console**, then `gb_access grant 2` to authorize slot 2 or `gb_access revoke 2` to remove access. Use the slot number shown by the list. Grants expire at disconnect. The server checks access on each action, including older test commands.
+
+**Items & recipes** gives individual items in stacks of 1, 10 or 99, capped at the item's stack limit. **Materials** gives the ingredients for the selected recipe. **Travel** includes the temple, intake, market, quarry, vault, arena, chapel, world spawn and previous location. **Encounters** controls NPCs, alerts, ore, currency and ritual cancellation. **Testing** includes ghost mode, group capture, escape, vault recovery, building and an all-items kit. **Previews** plays the three cinematics with 1–8 actors and offers solo rescue and banishment practice. End practice from that same tab.
+
+Use the menu for confirmations. The original command shortcuts execute immediately. Anyone can use the recipe guide, map, status, temple info, local scene previews and voluntary prison entry.
 
 | Command | Description |
 | --- | --- |
@@ -93,13 +110,13 @@ Use these client-side chat commands in a safe area. A preview displays your own 
 | `/gb_reviveall` | Revive all ghosts across the server |
 | `/gb_sendprison` | Turn online player(s) into ghosts, play the portal drag cutscene, and send to The Ashen Gaol |
 | `/gb_clearprison` | Free all prisoners, restore vaults, and return to spawn |
-| `/gb_rebuildprison` | Rebuild The Ashen Gaol as the `220×72` v4 Hell Citadel |
+| `/gb_rebuildprison` | Rebuild The Ashen Gaol as the `220×72` Hollow Crown (v5) |
 | `/gb_rebuildtemple` | Generate a fresh random distant Revival Temple |
 | `/gb_templeinfo` | Print direction & distance to the Revival Temple |
 | `/gb_spawnwarden` | Spawn the Warden of the Pit mini-boss |
 | `/gb_ghost` | Toggle Wandering Spirit mode |
 | `/gb_joinprison` | Voluntarily descend into The Ashen Gaol |
-| `/gb_givemats` | Spawn materials for Altar Temple Compass (`3 Iron Bars + 1 Fallen Star`) |
+| `/gb_givemats` | Spawn materials for Altar Temple Compass (`2 Iron Bars + 1 Fallen Star`) |
 | `/gb_givecompass` | Spawn Altar Temple Compass |
 | `/gb_givebookmats` | Spawn materials for both banishment spellbooks |
 | `/gb_givebooks` | Spawn both Pentagram Seal & Portal of Damnation |
@@ -123,13 +140,18 @@ dotnet build Gravebound.csproj -c Release
 ```
 
 
+The build also boots the compiled mod under tModLoader and counts the enabled recipes. A separate test mod in `tools/GaolTest` generates a disposable world in CI to check the prison and temple. It is excluded from the downloadable package.
+
 ### Multiplayer playtest checklist
 
 Use copies of a character and world. Some testing commands change terrain, inventory and every connected player.
 
-1. Preview all three scenes at 100% and 150% UI scale, resize during a grab, and exit a preview mid-flight. Check the character, wings, and hand stay aligned.
-2. With at least three clients, banish two ghosts in quick succession. Only the victims should see full-screen scenes. Check that each reaches a loaded cell and control returns after the eyelids open.
-3. Disconnect a victim during the grab. Another character joining the same slot must keep their inventory. Rejoin a prisoner with gear in the vault, complete the chapel with an ally offline and check their items on return.
-4. Check the bell at 35% health and incense at 50% for up to three spirits. Race two casters for the last spirit and verify the unsuccessful cast spends nothing.
-5. Try mixed bars in the compass, bell and lockpick. Check the map marker near all four screen edges and compare the ritual price against the server setting. Reload the world and compare temple coordinates.
-6. Record armor, dyes, pet, mount and grappling hook before a wipe. Compare all of them after vault recovery and after chapel escape. Check the shop, both paths to the chapel and ore regrowth.
+1. Try `/gb_admin` as a host and as an unauthorized client. On a dedicated server, grant access, revoke it while the panel is open and verify later requests are denied.
+2. Try every recipe using the **Materials** button. Toggle the pin, mix Iron and Lead and change between alternate routes with empty inventory.
+3. Visit the prison with a full inventory, go back, then enter as a prisoner. Follow the map to each deck without movement accessories. Open the map at each destination and check your marker.
+4. Preview all three scenes at 100% and 150% UI scale, resize during a grab, and exit a preview mid-flight. Check the character, wings, and hand stay aligned.
+5. With at least three clients, banish two ghosts in quick succession. Only the victims should see full-screen scenes. Check that each reaches a loaded cell and control returns after the eyelids open.
+6. Disconnect a victim during the grab. Another character joining the same slot must keep their inventory. Rejoin a prisoner with gear in the vault, complete the chapel with an ally offline and check their items on return.
+7. Check the bell at 35% health and incense at 50% for up to three spirits. Race two casters for the last spirit and verify the unsuccessful cast spends nothing.
+8. Try mixed bars in the compass, bell and lockpick. Check the map marker near all four screen edges and compare the ritual price against the server setting. Reload the world and compare temple coordinates.
+9. Record armor, dyes, pet, mount and grappling hook before a wipe. Compare all of them after vault recovery and after chapel escape. Check the shop, both paths to the chapel and ore regrowth.

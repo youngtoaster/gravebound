@@ -1,5 +1,6 @@
 // Isolated CI test mod. Excluded from the Gravebound package and never published.
 using System;
+using System.Linq;
 using Gravebound.Common.Systems;
 using Gravebound.Content.NPCs;
 using Gravebound.Content.Tiles;
@@ -17,6 +18,20 @@ namespace GaolTest
         {
             if (!Main.dedServ || Environment.GetEnvironmentVariable("GRAVEBOUND_DISPOSABLE_WORLD") != "yes"
                 || Main.worldName != "GaolTestWorld") return;
+            if (!ModLoader.TryGetMod("Gravebound",out var mod)) throw new Exception("Gravebound not loaded");
+            var commands = mod.GetContent<ModCommand>().Select(command => command.Command).ToHashSet();
+            foreach (string name in new[]{"gb_admin","gb_recipes","gb_map","gb_access"})
+                if (!commands.Contains(name)) throw new Exception("Missing command " + name);
+            var items = mod.GetContent<ModItem>().ToList();
+            if (items.Count != 15) throw new Exception("Incomplete item set");
+            foreach (var item in items)
+            {
+                if (string.IsNullOrWhiteSpace(item.DisplayName.Value) || string.IsNullOrWhiteSpace(item.Tooltip.Value))
+                    throw new Exception("Missing item text for " + item.Name);
+                if (!Main.recipe.Take(Recipe.numRecipes).Any(r => !r.Disabled && r.createItem.type == item.Type &&
+                    r.requiredTile.Count == 0 && r.requiredItem.Count > 0))
+                    throw new Exception("No craftable recipe for " + item.Name);
+            }
             var system = GraveboundSystem.Instance;
             if (!system.RevivalTempleGenerated || !system.EnsureAshenGaolBuilt())
                 throw new Exception("Test world has no temple or prison");
@@ -51,7 +66,7 @@ namespace GaolTest
                 throw new Exception($"Missing world resources or residents, ore={ore}");
             if (!system.EnsureAshenGaolBuilt() || bounds != system.PrisonTileBounds)
                 throw new Exception("Repeated generation changed prison bounds");
-            Console.WriteLine("Gravebound world passed: temple, intake, vault, chapel, 140 ore and residents");
+            Console.WriteLine("Gravebound world passed: temple, intake, vault, chapel, 140 ore and residents, 15 named items and four commands");
         }
     }
 }
