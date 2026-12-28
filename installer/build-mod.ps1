@@ -28,8 +28,11 @@ $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("GraveboundBuild-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
+$originalPath = $env:Path
 Push-Location $TmlDir
 try {
+    # Direct builds skip the launcher's setup for native image processing.
+    $env:Path = "$(Join-Path $TmlDir 'Libraries\Native\Windows');$originalPath"
     & $dotnet tModLoader.dll -server -build $repo -tmlsavedirectory $temp
     if ($LASTEXITCODE -ne 0) { throw "tModLoader returned $LASTEXITCODE." }
     $file = Join-Path $temp 'Mods\Gravebound.tmod'
@@ -38,6 +41,7 @@ try {
     Write-Host "Saved $dist\Gravebound.tmod" -ForegroundColor Green
 }
 finally {
+    $env:Path = $originalPath
     Pop-Location
     Remove-Item -LiteralPath $temp -Recurse -Force
 }

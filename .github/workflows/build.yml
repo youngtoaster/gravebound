@@ -26,7 +26,13 @@ jobs:
           curl -fLSs --retry 3 https://github.com/tModLoader/tModLoader/releases/download/v2026.10.3.1/tModLoader.zip -o tml.zip
           unzip -q tml.zip -d tml
       - name: Compile and package
-        run: dotnet build Gravebound/Gravebound.csproj -c Release -p:TmlDir="$PWD/tml" -p:ExtraBuildModFlags="-tmlsavedirectory $PWD/save"
+        run: |
+          # Invoking tModLoader through MSBuild skips its native library setup.
+          native="$PWD/tml/Libraries/Native/Linux"
+          ln -sf libFNA3D.so.0 "$native/libFNA3D.so"
+          ln -sf libSDL2-2.0.so.0 "$native/libSDL2.so"
+          export LD_LIBRARY_PATH="$native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          dotnet build Gravebound/Gravebound.csproj -c Release -p:TmlDir="$PWD/tml" -p:ExtraBuildModFlags="-tmlsavedirectory $PWD/save"
       - uses: actions/upload-artifact@v4
         with:
           name: Gravebound
