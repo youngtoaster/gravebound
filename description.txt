@@ -1,6 +1,11 @@
 Gravebound replaces vanilla multiplayer death and respawn with a server-authoritative Spirit-Anchor, Haunt-Switching, Revive Ritual, and Total-Server-Wipe Hell Prison Break system.
 
-Features:
+What's new in 3.3.0
+- Three reworked cinematics with synchronized movement and effects. Preview them with /gb_scene portal, /gb_scene seal and /gb_scene revive.
+- New artwork for all 15 items, animated NPCs, altars and vault, and updated wearable sprites.
+- Improved multiplayer transfers, ritual spending and inventory recovery. Use the same version on the server and every client.
+
+Features
 - Solo Safety: When only 1 player is online, normal Terraria respawn is preserved so you are never soft-locked.
 - Wandering Spirit Mode: Fallen players become translucent ash-blue ghosts, tether to the closest living player with a glowing spectral chain, phase through solid tiles within the tether radius, drop Ghost Lantern pings for the living, and grant nearby anchors the Spirit's Hum buff.
 - Natural Ghost Grouping: Subsequent fallen players automatically join the last fallen ghost's position, and every ghost can independently switch anchors via the floating Anchor-Swap HUD.

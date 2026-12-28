@@ -9,7 +9,7 @@ namespace Gravebound.Content.Items
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(10, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -29,6 +29,7 @@ namespace Gravebound.Content.Items
             Item.buffType = BuffID.Wrath;
             Item.buffTime = 60 * 120;
             Item.healLife = 100;
+            Item.potion = true;
         }
 
         public override void AddRecipes()

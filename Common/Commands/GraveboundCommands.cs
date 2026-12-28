@@ -105,11 +105,7 @@ namespace Gravebound.Common.Commands
                 else
                 {
                     ModPacket pkt = Mod.GetPacket();
-                    pkt.Write((byte)PacketType.RequestUseReviveItem);
-                    pkt.Write((byte)1);
-                    pkt.Write(1.0f);
-                    pkt.Write(false);
-                    pkt.WriteVector2(p.Center);
+                    pkt.Write((byte)PacketType.RequestLeaveGhost);
                     pkt.Send();
                 }
             }
@@ -147,7 +143,7 @@ namespace Gravebound.Common.Commands
     {
         public override CommandType Type => CommandType.World;
         public override string Command => "gb_rebuildprison";
-        public override string Description => "Rebuild The Ashen Gaol as the huge 220x72 v3 Hell City Prison.";
+        public override string Description => "Rebuild The Ashen Gaol as the huge 220x72 v4 Hell Citadel.";
 
         public override void Action(CommandCaller caller, string input, string[] args)
         {
@@ -188,15 +184,15 @@ namespace Gravebound.Common.Commands
     {
         public override CommandType Type => CommandType.Chat;
         public override string Command => "gb_givebookmats";
-        public override string Description => "Gives materials to craft either banishment spellbook (6 Stone, 4 Torches, 4 Ash, 2 Fallen Stars).";
+        public override string Description => "Gives materials to craft either banishment spellbook (12 Stone, 4 Torches, 4 Ash, 3 Fallen Stars).";
 
         public override void Action(CommandCaller caller, string input, string[] args)
         {
             if (caller.Player == null) return;
-            caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.StoneBlock, 6);
+            caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.StoneBlock, 12);
             caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.Torch, 4);
             caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.AshBlock, 4);
-            caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.FallenStar, 2);
+            caller.Player.QuickSpawnItem(caller.Player.GetSource_Misc("GraveboundAdmin"), ItemID.FallenStar, 3);
             caller.Reply("[Gravebound] Granted banishment spellbook crafting materials.", new Color(255, 198, 120));
         }
     }
@@ -230,7 +226,7 @@ namespace Gravebound.Common.Commands
 
     public class GbTempleInfoCommand : ModCommand
     {
-        public override CommandType Type => CommandType.Chat | CommandType.World;
+        public override CommandType Type => CommandType.World;
         public override string Command => "gb_templeinfo";
         public override string Description => "Shows the direction and distance to the world's generated Revival Temple.";
 

@@ -1,18 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
-  <!-- Import tModLoader mod properties -->
-  <Import Project="C:\Program Files (x86)\Steam\steamapps\common\tModLoader\tMLMod.targets" />
-
   <PropertyGroup>
+    <TmlDir Condition="'$(TmlDir)' == '' and Exists('../tModLoader.targets')">..</TmlDir>
+    <TmlDir Condition="'$(TmlDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlDir>
     <AssemblyName>Gravebound</AssemblyName>
     <TargetFramework>net8.0</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>12.0</LangVersion>
   </PropertyGroup>
 
+  <Import Project="$(TmlDir)/tMLMod.targets" Condition="Exists('$(TmlDir)/tMLMod.targets')" />
+  <Import Project="$(TmlDir)/tModLoader.targets" Condition="!Exists('$(TmlDir)/tMLMod.targets')" />
   <ItemGroup>
     <Compile Remove="installer\**" />
     <Compile Remove="tools\**" />
   </ItemGroup>
-
 </Project>

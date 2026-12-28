@@ -37,6 +37,8 @@ namespace Gravebound.Content.NPCs
             NPC.lavaImmune = true;
         }
 
+        public override bool CheckActive() => GraveboundSystem.Instance?.HasPrisoners != true;
+
         public override bool CanHitPlayer(Player target, ref int cooldownSlot)
         {
             return GraveboundSystem.Instance?.PrisonEscapeAlerted == true;
@@ -64,6 +66,8 @@ namespace Gravebound.Content.NPCs
         public override void AI()
         {
             // Ignore ghosts completely when alerted
+            if (!NPC.HasValidTarget) NPC.TargetClosest(faceTarget: true);
+            if (!NPC.HasValidTarget) return;
             Player target = Main.player[NPC.target];
             if (!target.active || target.GetModPlayer<GraveboundPlayer>().isGhost)
             {
@@ -85,15 +89,7 @@ namespace Gravebound.Content.NPCs
 
         public override void FindFrame(int frameHeight)
         {
-            if (Math.Abs(NPC.velocity.X) > 0.15f)
-                NPC.direction = NPC.velocity.X >= 0f ? 1 : -1;
-            NPC.spriteDirection = NPC.direction;
-            NPC.frameCounter += Math.Abs(NPC.velocity.X) > 0.2f ? 1.5 : 0.65;
-            if (NPC.frameCounter >= 8)
-            {
-                NPC.frameCounter = 0;
-                NPC.frame.Y = (NPC.frame.Y + frameHeight) % (Main.npcFrameCount[Type] * frameHeight);
-            }
+            GaolAnimation.Walk(NPC, frameHeight);
         }
 
         public override void ModifyNPCLoot(NPCLoot npcLoot)

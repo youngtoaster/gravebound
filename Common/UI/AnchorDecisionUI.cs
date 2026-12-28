@@ -128,7 +128,7 @@ namespace Gravebound.Common.UI
             if (_ghostWhoAmI < 0 || _ghostWhoAmI >= Main.maxPlayers)
                 return false;
             Player g = Main.player[_ghostWhoAmI];
-            return g.active && g.GetModPlayer<GraveboundPlayer>().isGhost;
+            return g.active && g.name == _ghostName && g.GetModPlayer<GraveboundPlayer>().isGhost;
         }
 
         public override void Update(GameTime gameTime)
@@ -155,7 +155,7 @@ namespace Gravebound.Common.UI
                 packet.Write(sendToHell);
                 packet.Send();
             }
-            else if (Main.netMode == NetmodeID.Server)
+            else if (Main.netMode == NetmodeID.SinglePlayer)
             {
                 Common.Systems.GraveboundSystem.Instance?.ServerHandleAnchorDecision(Main.myPlayer, ghostId, sendToHell);
             }

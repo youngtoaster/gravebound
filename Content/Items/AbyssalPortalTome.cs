@@ -1,5 +1,3 @@
-using Gravebound.Common.Systems;
-using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
@@ -11,11 +9,11 @@ namespace Gravebound.Content.Items
     /// One-time-use banishment spellbook. Opens the Hellfire Portal so chained demon hands
     /// drag the nearest/anchored ghost straight into The Ashen Gaol.
     /// </summary>
-    public class AbyssalPortalTome : ModItem
+    public class AbyssalPortalTome : SpiritRite
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(10, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -31,31 +29,6 @@ namespace Gravebound.Content.Items
             Item.rare = ItemRarityID.LightRed;
             Item.value = Item.buyPrice(gold: 2);
             Item.UseSound = SoundID.Item119;
-        }
-
-        public override bool CanUseItem(Player player)
-        {
-            return GraveboundSystem.GetGhostPlayers().Count > 0;
-        }
-
-        public override bool? UseItem(Player player)
-        {
-            if (player.whoAmI == Main.myPlayer)
-            {
-                if (Main.netMode == NetmodeID.MultiplayerClient)
-                {
-                    ModPacket pkt = Mod.GetPacket();
-                    pkt.Write((byte)PacketType.RequestBanishGhost);
-                    pkt.Write((byte)CutsceneMode.PortalDrag);
-                    pkt.WriteVector2(player.Center);
-                    pkt.Send();
-                }
-                else
-                {
-                    GraveboundSystem.Instance?.ServerHandleBanishSpell(player.whoAmI, CutsceneMode.PortalDrag, player.Center);
-                }
-            }
-            return true;
         }
 
         public override void AddRecipes()

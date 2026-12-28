@@ -24,6 +24,7 @@ namespace Gravebound.Content.Tiles
             Main.tileLighted[Type] = true;
 
             TileObjectData.newTile.CopyFrom(TileObjectData.Style2x2);
+            TileObjectData.newTile.CoordinateHeights = [16, 16];
             TileObjectData.newTile.Origin = new Point16(0, 1);
             TileObjectData.addTile(Type);
 
@@ -31,6 +32,14 @@ namespace Gravebound.Content.Tiles
             AddMapEntry(new Color(212, 168, 75), name);
             DustType = DustID.Iron;
             HitSound = SoundID.Tink;
+            AnimationFrameHeight = 34;
+        }
+
+        public override void AnimateTile(ref int frame, ref int frameCounter)
+        {
+            if (++frameCounter < 9) return;
+            frameCounter = 0;
+            frame = (frame + 1) % 6;
         }
 
         public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)

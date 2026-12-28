@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Gravebound.Common.Players;
+using Gravebound.Common.Configs;
 using Gravebound.Common.Systems;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -19,7 +20,8 @@ namespace Gravebound.Common.UI
         private UIPanel _panel;
         private UIList _playerList;
         private UIText _footerHint;
-        private int _lastSignature;
+        private int _lastSignature = int.MinValue;
+        private UIText _subtitle;
         private readonly List<LivingAnchorRow> _rows = new();
 
         private static readonly Color PanelBg = new(16, 21, 31, 232);
@@ -33,7 +35,7 @@ namespace Gravebound.Common.UI
             {
                 Width = StyleDimension.FromPixels(268f),
                 Height = StyleDimension.FromPixels(296f),
-                Left = StyleDimension.FromPixels(-292f),
+                Left = StyleDimension.FromPixels(-24f),
                 HAlign = 1f,
                 Top = StyleDimension.FromPixels(120f),
                 BackgroundColor = PanelBg,
@@ -49,22 +51,30 @@ namespace Gravebound.Common.UI
             };
             _panel.Append(title);
 
-            var subtitle = new UIText("Tethered within 15 blocks of anchor", 0.70f, false)
+            _subtitle = new UIText("", 0.70f, false)
             {
                 TextColor = new Color(176, 192, 214),
                 Top = StyleDimension.FromPixels(20f),
                 HAlign = 0.5f
             };
-            _panel.Append(subtitle);
+            _panel.Append(_subtitle);
 
             _playerList = new UIList
             {
                 Top = StyleDimension.FromPixels(44f),
-                Width = StyleDimension.FromPixelsAndPercent(0f, 1f),
+                Width = StyleDimension.FromPixelsAndPercent(-22f, 1f),
                 Height = StyleDimension.FromPixels(200f),
                 ListPadding = 6f
             };
             _panel.Append(_playerList);
+            var scroll = new UIScrollbar
+            {
+                Top = StyleDimension.FromPixels(44f),
+                Height = StyleDimension.FromPixels(200f),
+                HAlign = 1f
+            };
+            _panel.Append(scroll);
+            _playerList.SetScrollbar(scroll);
 
             _footerHint = new UIText("Right-Click / G: Drop Ghost Lantern", 0.68f, false)
             {
@@ -80,13 +90,21 @@ namespace Gravebound.Common.UI
         public void RefreshIfNeeded()
         {
             var living = GraveboundSystem.GetLivingPlayers();
+            float top = MathHelper.Clamp(Main.screenHeight / Main.UIScale - 312f, 8, 120);
+            if (_panel.Top.Pixels != top)
+            {
+                _panel.Top.Set(top, 0);
+                _panel.Recalculate();
+            }
+            string subtitle = $"Tether range  {ModContent.GetInstance<GraveboundConfig>().GhostTetherRadius / 16f:0.#} blocks";
+            if (_subtitle.Text != subtitle) _subtitle.SetText(subtitle);
             int localAnchor = Main.LocalPlayer.GetModPlayer<GraveboundPlayer>().anchorWhoAmI;
 
             // Compact signature prevents unnecessary element rebuilds every frame
             int sig = localAnchor * 397;
             foreach (Player p in living)
             {
-                sig = sig * 31 + p.whoAmI + 1;
+                sig = HashCode.Combine(sig, p.whoAmI, p.name);
             }
 
             if (sig != _lastSignature)
@@ -126,7 +144,7 @@ namespace Gravebound.Common.UI
                 packet.Write((byte)targetWhoAmI);
                 packet.Send();
             }
-            else if (Main.netMode == NetmodeID.Server)
+            else if (Main.netMode == NetmodeID.SinglePlayer)
             {
                 GraveboundSystem.Instance?.ServerHandleAnchorSwap(Main.myPlayer, targetWhoAmI);
             }
@@ -186,7 +204,8 @@ namespace Gravebound.Common.UI
 
             _hpRatio = target.statLifeMax2 > 0 ? MathHelper.Clamp(target.statLife / (float)target.statLifeMax2, 0f, 1f) : 0f;
             int feet = (int)(Vector2.Distance(Main.LocalPlayer.Center, target.Center) / 8f);
-            _metaLabel.SetText($"{target.statLife}/{target.statLifeMax2} HP  |  {feet} ft");
+            string metrics = $"{target.statLife}/{target.statLifeMax2} HP  |  {feet} ft";
+            if (_metaLabel.Text != metrics) _metaLabel.SetText(metrics);
         }
 
         public override void MouseOver(UIMouseEvent evt)

@@ -34,10 +34,10 @@ namespace Gravebound.Content.Tiles
         public override void AnimateTile(ref int frame, ref int frameCounter)
         {
             frameCounter++;
-            if (frameCounter >= 10)
+            if (frameCounter >= 7)
             {
                 frameCounter = 0;
-                frame = (frame + 1) % 4;
+                frame = (frame + 1) % 6;
             }
         }
 

@@ -15,7 +15,7 @@ namespace Gravebound.Content.Items
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(12, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -61,14 +61,8 @@ namespace Gravebound.Content.Items
 
         public override void AddRecipes()
         {
-            // Explicitly register IronBar & LeadBar without strict station lock so it ALWAYS appears when you have the materials
             CreateRecipe()
-                .AddIngredient(ItemID.IronBar, 3)
-                .AddIngredient(ItemID.FallenStar, 1)
-                .Register();
-
-            CreateRecipe()
-                .AddIngredient(ItemID.LeadBar, 3)
+                .AddRecipeGroup(RecipeGroupID.IronBar, 3)
                 .AddIngredient(ItemID.FallenStar, 1)
                 .Register();
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Gravebound.Common.Configs;
 using Gravebound.Common.Players;
 using Gravebound.Content.Buffs;
@@ -19,7 +20,7 @@ namespace Gravebound.Common.Systems
 {
     public class ConfiscatedItemEntry
     {
-        public byte SlotType; // 0 = inventory, 1 = armor, 2 = dye
+        public byte SlotType; // 0 = inventory, 1 = armor, 2 = dye, 3 = misc equipment, 4 = misc dye
         public short SlotIndex;
         public Item Item;
     }
@@ -84,9 +85,50 @@ namespace Gravebound.Common.Systems
 
         // Pending delayed prison transfer so players are dragged as ghosts during the portal cutscene
         // and actually wake up inside The Ashen Gaol right as their eyelids open (3.8s mark).
-        private readonly List<int> _pendingAbductionWhoAmIs = new();
-        private int _pendingAbductionTimer;
-        private bool _pendingAbductionIsFullWipe;
+        private readonly int[] _transferTicks = new int[Main.maxPlayers];
+        private readonly string[] _transferKeys = new string[Main.maxPlayers];
+        private readonly HashSet<string> _prisoners = new();
+        private ReLogic.Content.Asset<Texture2D> _lantern;
+
+        public bool HasPrisoners => _prisoners.Count > 0;
+        public bool IsPrisoner(string key) => _prisoners.Contains(key);
+
+        internal void ForgetPendingTransfer(int index)
+        {
+            if ((uint)index >= _transferTicks.Length) return;
+            _transferTicks[index] = 0;
+            _transferKeys[index] = null;
+        }
+
+        private bool InTransit(int index) => _transferTicks[index] > 0;
+
+        private bool HasPendingTransfer() => Array.Exists(_transferTicks, ticks => ticks > 0);
+
+        internal void RegisterCharacter(int index, string key)
+        {
+            Player player = Main.player[index];
+            var mp = player.GetModPlayer<GraveboundPlayer>();
+            if (!mp.KeyRegistered)
+            {
+                if (!Guid.TryParseExact(key, "N", out _)) return;
+                mp.PersistentKey = key;
+                mp.KeyRegistered = true;
+                mp.inHellPrison = PrisonGenerated && IsPrisoner(key);
+                if (mp.inHellPrison)
+                {
+                    mp.isGhost = false;
+                    mp.anchorWhoAmI = -1;
+                    BroadcastPlayerState(index);
+                    BroadcastTeleport(index, GetPrisonSpawnWorldPos());
+                }
+                else if (ConfiscationVault.ContainsKey(key))
+                {
+                    // This character was offline when the party completed the chapel.
+                    TryServerRestoreVaultForPlayer(index, silentIfEmpty: true);
+                }
+            }
+            SendFullSnapshotToClient(index);
+        }
 
         // Client-side closest revival waypoint set when clicking "Save Them"
         private bool _reviveWaypointActive;
@@ -105,18 +147,23 @@ namespace Gravebound.Common.Systems
         public override void Load()
         {
             Instance = this;
+            if (!Main.dedServ)
+                _lantern = ModContent.Request<Texture2D>("Gravebound/Assets/GhostLantern");
         }
 
         public override void Unload()
         {
+            _lantern = null;
             Instance = null;
         }
 
-        public override void OnWorldLoad()
+        public override void PostWorldLoad()
         {
             if (Main.netMode != NetmodeID.MultiplayerClient)
             {
                 EnsureRevivalTempleBuilt(forceRebuild: false);
+                if (_prisoners.Count > 0 && PrisonGenerated && PrisonTileBounds != Rectangle.Empty)
+                    EnsurePrisonResidents();
             }
         }
 
@@ -162,14 +209,13 @@ namespace Gravebound.Common.Systems
 
             RevivalTempleBounds = new Rectangle(startX, startY, tw, th);
 
-            // Clear interior & build solid stone foundation down into uneven terrain so the temple never floats
+            // Clear old shape data too, so sloped terrain cannot prevent altar placement.
             for (int x = startX; x < startX + tw; x++)
             {
                 for (int y = startY; y < startY + th; y++)
                 {
                     Tile t = Framing.GetTileSafely(x, y);
-                    t.HasTile = false;
-                    t.LiquidAmount = 0;
+                    t.ClearEverything();
                     t.WallType = WallID.GrayBrick;
                 }
                 // Ground foundation down to natural floor (up to 18 tiles deep)
@@ -220,6 +266,16 @@ namespace Gravebound.Common.Systems
                 rw.HasTile = true; rw.TileType = TileID.ObsidianBrick;
             }
 
+            // Extend the roof to both entrance columns, including the outer slopes.
+            for (int x = startX; x < startX + tw; x++)
+            {
+                int rx = Math.Min(4, Math.Abs(x - centerX) / 4);
+                if (rx < 3) continue;
+                Tile slope = Main.tile[x, startY + rx];
+                slope.HasTile = true;
+                slope.TileType = TileID.ObsidianBrick;
+            }
+
             // Tall stained-iron lancet sanctuary windows inside rear wall
             for (int y = startY + 4; y < startY + th - 5; y++)
             {
@@ -249,12 +305,15 @@ namespace Gravebound.Common.Systems
             WorldGen.PlaceTile(startX + tw - 12, startY + 2, TileID.Torches, mute: true, forced: true, style: 1);
 
             // Place the animated Revive Temple Altar (3x3) right on top of the central elevated dais!
-            int ax = centerX - 1;
             int ay = startY + th - 7;
             RevivalTempleAltarPos = new Point(centerX, ay + 1);
             WorldGen.PlaceObject(centerX, ay + 2, ModContent.TileType<ReviveTempleAltar>(), mute: true);
 
             RevivalTempleGenerated = true;
+            for (int x = startX; x < startX + tw; ++x)
+                for (int y = startY; y < startY + th + 16; ++y)
+                    if (Main.tile[x, y].HasTile && !Main.tileFrameImportant[Main.tile[x, y].TileType])
+                        WorldGen.TileFrame(x, y);
 
             if (Main.netMode == NetmodeID.Server)
                 NetMessage.SendTileSquare(-1, startX - 2, startY - 2, tw + 4, th + 18);
@@ -291,9 +350,11 @@ namespace Gravebound.Common.Systems
             _questGhostName = string.Empty;
             _lastDistrictName = string.Empty;
             _districtBannerTimer = 0f;
-            _pendingAbductionWhoAmIs.Clear();
-            _pendingAbductionTimer = 0;
-            _pendingAbductionIsFullWipe = false;
+            _wipeFlashAlpha = 0;
+            _wipeShakeTicks = _brimstoneRegenTimer = 0;
+            _prisoners.Clear();
+            Array.Clear(_transferTicks);
+            Array.Clear(_transferKeys);
             Array.Clear(_wasPlayerActive);
         }
 
@@ -344,6 +405,7 @@ namespace Gravebound.Common.Systems
                 });
             }
             tag["vault"] = vaultList;
+            tag["prisoners"] = new List<string>(_prisoners);
         }
 
         public override void LoadWorldData(TagCompound tag)
@@ -394,6 +456,11 @@ namespace Gravebound.Common.Systems
                     ConfiscationVault[key] = entries;
                 }
             }
+            _prisoners.Clear();
+            if (tag.ContainsKey("prisoners"))
+                _prisoners.UnionWith(tag.GetList<string>("prisoners"));
+            else if (PrisonGenerated)
+                _prisoners.UnionWith(ConfiscationVault.Keys); // migrate pre-3.3 saves
         }
 
         #endregion
@@ -482,9 +549,9 @@ namespace Gravebound.Common.Systems
                 if (_wipeShakeTicks > 0)
                     _wipeShakeTicks--;
 
-                if (_reviveWaypointActive && Main.LocalPlayer != null && Main.LocalPlayer.active)
+                if ((_reviveWaypointActive || _questActive) && Main.LocalPlayer != null && Main.LocalPlayer.active)
                 {
-                    if (GetGhostPlayers().Count == 0)
+                    if (_questActive && GetGhostPlayers().Count == 0)
                     {
                         _reviveWaypointActive = false;
                         _questActive = false;
@@ -546,7 +613,11 @@ namespace Gravebound.Common.Systems
             }
 
             if (Main.netMode == NetmodeID.MultiplayerClient)
+            {
+                if (CurrentRitual.Active && CurrentRitual.ElapsedTicks < CurrentRitual.DurationTicks - 1)
+                    CurrentRitual.ElapsedTicks++;
                 return;
+            }
 
             // Detect joins / disconnects
             bool topologyChanged = false;
@@ -555,6 +626,7 @@ namespace Gravebound.Common.Systems
                 bool activeNow = Main.player[i].active;
                 if (activeNow != _wasPlayerActive[i])
                 {
+                    if (!activeNow) ForgetPendingTransfer(i);
                     _wasPlayerActive[i] = activeNow;
                     topologyChanged = true;
 
@@ -573,6 +645,11 @@ namespace Gravebound.Common.Systems
 
             if (topologyChanged && Main.netMode == NetmodeID.Server)
             {
+                if (ServerWipeActive && !HasPrisoners && !HasPendingTransfer())
+                {
+                    ServerWipeActive = false;
+                    BroadcastSystemState();
+                }
                 ServerValidateGhostAnchorsAndEdgeCases();
             }
 
@@ -593,7 +670,7 @@ namespace Gravebound.Common.Systems
             }
 
             // Periodically replenish mined Brimstone Ore inside The Ashen Gaol so players can never run out
-            if (PrisonGenerated && ServerWipeActive)
+            if (PrisonGenerated && _prisoners.Count > 0)
             {
                 _brimstoneRegenTimer++;
                 if (_brimstoneRegenTimer >= 60 * 35)
@@ -603,14 +680,21 @@ namespace Gravebound.Common.Systems
                 }
             }
 
-            // Process delayed Hell Portal abduction transition (ghost -> fiery blackout -> wake up in cell block)
-            if (_pendingAbductionTimer > 0)
+            // Independent transfers cannot overwrite one another or follow a recycled player slot.
+            for (int i = 0; i < _transferTicks.Length; i++)
             {
-                _pendingAbductionTimer--;
-                if (_pendingAbductionTimer == 0)
+                if (!InTransit(i)) continue;
+                Player player = Main.player[i];
+                var spirit = player.GetModPlayer<GraveboundPlayer>();
+                if (!player.active || !spirit.isGhost || spirit.PersistentKey != _transferKeys[i])
                 {
-                    ExecutePendingAbductionTransfer();
+                    ForgetPendingTransfer(i);
+                    continue;
                 }
+                if (--_transferTicks[i] != 0) continue;
+                ForgetPendingTransfer(i);
+                ServerSendSinglePlayerToPrison(i, notify: false);
+                BroadcastSystemState();
             }
 
             // Detect prisoners sneaking into the restricted Black Chapel Sanctum (far-east cathedral)
@@ -653,7 +737,7 @@ namespace Gravebound.Common.Systems
                     Player p = Main.player[i];
                     if (!p.active) continue;
                     var mp = p.GetModPlayer<GraveboundPlayer>();
-                    if (mp.isGhost)
+                    if (mp.isGhost && !InTransit(i))
                     {
                         mp.isGhost = false;
                         mp.anchorWhoAmI = -1;
@@ -672,10 +756,7 @@ namespace Gravebound.Common.Systems
             int livingCount = GetLivingPlayerCount();
             if (livingCount == 0)
             {
-                if (!ServerWipeActive)
-                {
-                    ServerTriggerTotalWipe();
-                }
+                if (GetGhostPlayers().Exists(p => !InTransit(p.whoAmI))) ServerTriggerTotalWipe();
                 return;
             }
 
@@ -686,7 +767,7 @@ namespace Gravebound.Common.Systems
                 Player p = Main.player[i];
                 if (!p.active) continue;
                 var mp = p.GetModPlayer<GraveboundPlayer>();
-                if (!mp.isGhost) continue;
+                if (!mp.isGhost || InTransit(i)) continue;
 
                 bool anchorValid = mp.anchorWhoAmI >= 0
                     && mp.anchorWhoAmI < Main.maxPlayers
@@ -730,6 +811,7 @@ namespace Gravebound.Common.Systems
             }
 
             Player dying = Main.player[whoAmI];
+            deathPos = dying.Center;
             var mp = dying.GetModPlayer<GraveboundPlayer>();
             if (mp.isGhost) return;
 
@@ -748,15 +830,7 @@ namespace Gravebound.Common.Systems
             // TOTAL SERVER WIPE: last living player just fell!
             if (remainingLiving == 0)
             {
-                if (ServerWipeActive && mp.inHellPrison)
-                {
-                    // Already trapped inside The Ashen Gaol — keep everyone inside the prison cell block!
-                    ServerPrisonWipeReset();
-                }
-                else
-                {
-                    ServerTriggerTotalWipe();
-                }
+                ServerTriggerTotalWipe();
                 return;
             }
 
@@ -793,6 +867,7 @@ namespace Gravebound.Common.Systems
                 $"[Gravebound] {dying.name} fell and wanders as a Spirit, tethered to {anchorName}.",
                 new Color(130, 198, 240));
 
+            ServerValidateGhostAnchorsAndEdgeCases();
             if (closestLiving != null)
             {
                 SendAnchorDecisionPopup(closestLiving.whoAmI, whoAmI, dying.name);
@@ -808,7 +883,7 @@ namespace Gravebound.Common.Systems
 
             Player ghost = Main.player[ghostWhoAmI];
             var ghostMp = ghost.GetModPlayer<GraveboundPlayer>();
-            if (!ghostMp.isGhost) return;
+            if (!ghostMp.isGhost || InTransit(ghostWhoAmI)) return;
 
             Player target = Main.player[targetWhoAmI];
             if (target.dead || target.GetModPlayer<GraveboundPlayer>().isGhost)
@@ -843,17 +918,17 @@ namespace Gravebound.Common.Systems
             Player anchor = Main.player[anchorWhoAmI];
             Player ghost = Main.player[ghostWhoAmI];
             var ghostMp = ghost.GetModPlayer<GraveboundPlayer>();
-            if (!ghostMp.isGhost) return;
+            if (!ghostMp.isGhost || InTransit(ghostWhoAmI)) return;
 
             if (sendToHell)
             {
                 // Do NOT banish instantly — require crafting a one-time-use banishment spellbook!
                 Gravebound.BroadcastChat(
-                    $"[Gravebound] {anchor.name} condemned {ghost.name} to Hell! Craft a Pentagram Seal or Portal of Damnation at a Work Bench to banish them.",
+                    $"[Gravebound] {anchor.name} condemned {ghost.name} to Hell! Craft a Pentagram Seal or Portal of Damnation to banish them.",
                     new Color(255, 118, 62));
 
                 Gravebound.SendChatToPlayer(anchorWhoAmI,
-                    "[Gravebound] One-time-use Banish Spells (at Work Bench): Pentagram Seal (6 Stone, 4 Torches, 1 Fallen Star) OR Portal of Damnation (6 Stone, 4 Ash, 2 Fallen Stars).",
+                    "[Gravebound] One-time-use Banish Spells: Pentagram Seal (6 Stone, 4 Torches, 1 Fallen Star) OR Portal of Damnation (6 Stone, 4 Ash, 2 Fallen Stars).",
                     new Color(255, 198, 120));
                 Gravebound.SendChatToPlayer(anchorWhoAmI,
                     "[Gravebound] Tip: Right-click the ghost anytime to change your mind.",
@@ -861,16 +936,16 @@ namespace Gravebound.Common.Systems
             }
             else
             {
-                // Save Them: launch the "BRING THEM BACK!" quest & guide to the closest Work Bench first!
-                Vector2 wbPos = FindClosestTileWorldPos(anchor.Center, TileID.WorkBenches, requireTopLeft: false, out bool foundWb);
-                string label = foundWb ? "Work Bench (Craft Compass)" : "Place a Work Bench (Spawn)";
+                // Offer the nearest work bench as an optional crafting landmark.
+                Vector2 wbPos = FindNearestStation(anchor.Center, TileID.WorkBenches, out bool foundWb);
+                string label = foundWb ? "Work Bench (Craft Compass)" : "Craft Compass Anywhere";
 
                 Gravebound.BroadcastChat(
                     $"[Gravebound] {anchor.name} accepted the quest BRING THEM BACK! for {ghost.name}.",
                     new Color(145, 225, 255));
 
                 Gravebound.SendChatToPlayer(anchorWhoAmI,
-                    "[Gravebound] QUEST: BRING THEM BACK! — Follow the waypoint to the nearest Work Bench and craft the Altar Temple Compass (3 Iron/Lead Bars + 1 Fallen Star).",
+                    "[Gravebound] QUEST: BRING THEM BACK! — Craft the Altar Temple Compass anywhere (3 Iron/Lead Bars + 1 Fallen Star).",
                     new Color(255, 224, 130));
 
                 if (Main.netMode == NetmodeID.Server)
@@ -918,7 +993,7 @@ namespace Gravebound.Common.Systems
         {
             if (whoAmI < 0 || whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active) return;
             Player p = Main.player[whoAmI];
-            Vector2 targetPos = FindClosestReviveAltarWorldPos(p.Center, out bool foundAltar);
+            Vector2 targetPos = FindNearestStation(p.Center, ModContent.TileType<ReviveTempleAltar>(), out bool foundAltar);
             string label = foundAltar ? "Revival Temple Altar" : "Craft Revive Altar (Spawn)";
 
             if (foundAltar)
@@ -930,7 +1005,7 @@ namespace Gravebound.Common.Systems
             else
             {
                 Gravebound.SendChatToPlayer(whoAmI,
-                    "[Gravebound] No Revival Temple Altar exists yet! Craft one at an Anvil (20 Stone, 4 Torches, 3 Fallen Stars), or use a Soul Tether Bell / Lazarus Incense.",
+                    "[Gravebound] No Revival Temple Altar exists yet! Craft one anywhere (20 Stone, 4 Torches, 3 Fallen Stars), or use a Soul Tether Bell / Lazarus Incense.",
                     new Color(255, 218, 128));
             }
 
@@ -954,81 +1029,99 @@ namespace Gravebound.Common.Systems
             if (requesterWhoAmI < 0 || requesterWhoAmI >= Main.maxPlayers || !Main.player[requesterWhoAmI].active) return;
             if (ghostWhoAmI < 0 || ghostWhoAmI >= Main.maxPlayers || !Main.player[ghostWhoAmI].active) return;
             Player g = Main.player[ghostWhoAmI];
-            if (!g.GetModPlayer<GraveboundPlayer>().isGhost) return;
+            if (!g.GetModPlayer<GraveboundPlayer>().isGhost || InTransit(ghostWhoAmI)) return;
 
             SendAnchorDecisionPopup(requesterWhoAmI, ghostWhoAmI, g.name);
         }
 
-        public void ServerHandleBanishSpell(int casterWhoAmI, CutsceneMode mode, Vector2 origin)
+        public void ServerLeaveTestGhost(int index)
         {
+            var player = Main.player[index];
+            var mp = player.GetModPlayer<GraveboundPlayer>();
+            if (!mp.isGhost || InTransit(index) || mp.inHellPrison) return;
+            mp.isGhost = false;
+            mp.anchorWhoAmI = -1;
+            BroadcastPlayerState(index);
+            if (GetGhostPlayers().Count == 0) LastGhostPlayerWhoAmI = -1;
+            BroadcastSystemState();
+        }
+
+        public void ServerUseRite(int index, int slot, int type)
+        {
+            Player caster = Main.player[index];
+            var mp = caster.GetModPlayer<GraveboundPlayer>();
+            if (!caster.active || caster.dead || mp.isGhost || slot != caster.selectedItem ||
+                (uint)slot >= caster.inventory.Length || caster.inventory[slot].IsAir ||
+                caster.inventory[slot].type != type || caster.inventory[slot].ModItem is not SpiritRite) return;
+
             var ghosts = GetGhostPlayers();
-            if (ghosts.Count == 0) return;
-
-            // Prioritize ghost anchored directly to caster, otherwise closest ghost
-            Player target = ghosts.Find(g => g.GetModPlayer<GraveboundPlayer>().anchorWhoAmI == casterWhoAmI);
-            if (target == null)
+            ghosts.RemoveAll(g => InTransit(g.whoAmI) || g.GetModPlayer<GraveboundPlayer>().inHellPrison);
+            if (ghosts.Count == 0)
             {
-                ghosts.Sort((a, b) => Vector2.DistanceSquared(a.Center, origin).CompareTo(Vector2.DistanceSquared(b.Center, origin)));
-                target = ghosts[0];
+                Gravebound.SendChatToPlayer(index, "There are no free spirits to target.", Color.LightCyan);
+                return;
             }
 
-            ServerBeginPortalAbduction(new List<int> { target.whoAmI }, isFullWipe: false, mode);
+            ghosts.Sort((a, b) => Vector2.DistanceSquared(a.Center, caster.Center).CompareTo(Vector2.DistanceSquared(b.Center, caster.Center)));
+            if (type == ModContent.ItemType<AbyssalPortalTome>() || type == ModContent.ItemType<HellfirePentagramTome>())
+            {
+                Player target = ghosts.Find(g => g.GetModPlayer<GraveboundPlayer>().anchorWhoAmI == index) ?? ghosts[0];
+                var mode = type == ModContent.ItemType<AbyssalPortalTome>() ? CutsceneMode.PortalDrag : CutsceneMode.PentagramBeam;
+                ServerBeginPortalAbduction(new List<int> { target.whoAmI }, false, mode);
+                if (!InTransit(target.whoAmI)) return;
+            }
+            else
+            {
+                bool bell = type == ModContent.ItemType<SoulTetherBell>();
+                ServerHandleReviveConsumable(index, ghosts, bell ? 1 : 3, bell ? .35f : .5f, caster.Center);
+            }
+
+            SpiritRite.Spend(caster, slot, type);
+            if (Main.netMode == NetmodeID.Server)
+            {
+                var spent = Mod.GetPacket();
+                spent.Write((byte)PacketType.SpendSpiritRite);
+                spent.Write((byte)slot);
+                spent.Write(type);
+                spent.Send(index);
+            }
         }
 
-        private static Vector2 FindClosestTileWorldPos(Vector2 origin, int tileType, bool requireTopLeft, out bool found)
+        // Search outward in tile columns and stop as soon as all unvisited columns
+        // are farther away. Most work bench queries finish within a few columns.
+        private static Vector2 FindNearestStation(Vector2 origin, int type, out bool found)
         {
-            found = false;
-            Vector2 bestPos = new(Main.spawnTileX * 16f, (Main.spawnTileY - 3) * 16f);
-            float bestDistSq = float.MaxValue;
-
-            for (int x = 20; x < Main.maxTilesX - 20; x++)
+            bool altar = type == ModContent.TileType<ReviveTempleAltar>();
+            float offsetX = altar ? 1.5f : .5f;
+            float offsetY = altar ? 1.5f : .5f;
+            int center = Math.Clamp((int)MathF.Round(origin.X / 16f - offsetX), 1, Main.maxTilesX - 2);
+            Vector2 result = new(Main.spawnTileX * 16f, (Main.spawnTileY - 3) * 16f);
+            float best = float.PositiveInfinity;
+            int limit = Math.Max(center, Main.maxTilesX - center);
+            for (int dx = 0; dx <= limit && (dx - 1) * 16f <= best; dx++)
             {
-                for (int y = 20; y < Main.maxTilesY - 20; y++)
+                for (int side = dx == 0 ? 1 : -1; side <= 1; side += 2)
                 {
-                    Tile t = Framing.GetTileSafely(x, y);
-                    if (!t.HasTile || t.TileType != tileType) continue;
-                    if (requireTopLeft && (t.TileFrameX != 0 || t.TileFrameY != 0)) continue;
-
-                    Vector2 pos = new((x + 1f) * 16f, (y + 1f) * 16f);
-                    float dSq = Vector2.DistanceSquared(origin, pos);
-                    if (dSq < bestDistSq)
+                    int x = center + dx * side;
+                    if (x < 1 || x >= Main.maxTilesX - 1) continue;
+                    int span = float.IsInfinity(best) ? Main.maxTilesY : (int)(best / 16f) + 3;
+                    int top = Math.Max(1, (int)(origin.Y / 16f) - span);
+                    int bottom = Math.Min(Main.maxTilesY - 2, (int)(origin.Y / 16f) + span);
+                    for (int y = top; y <= bottom; y++)
                     {
-                        bestDistSq = dSq;
-                        bestPos = pos;
-                        found = true;
+                        Tile tile = Main.tile[x, y];
+                        if (!tile.HasTile || tile.TileType != type) continue;
+                        if (altar && (tile.TileFrameX != 0 || tile.TileFrameY != 0 || !ValidAltar(x, y, false))) continue;
+                        Vector2 point = new((x + offsetX) * 16f, (y + offsetY) * 16f);
+                        float distance = Vector2.Distance(origin, point);
+                        if (distance >= best) continue;
+                        result = point;
+                        best = distance;
                     }
                 }
             }
-            return bestPos;
-        }
-
-        private static Vector2 FindClosestReviveAltarWorldPos(Vector2 origin, out bool found)
-        {
-            found = false;
-            int altarType = ModContent.TileType<ReviveTempleAltar>();
-            Vector2 bestPos = new(Main.spawnTileX * 16f, (Main.spawnTileY - 3) * 16f);
-            float bestDistSq = float.MaxValue;
-
-            // Scan world tiles for placed Revive Temple Altar origins (top-left frame 0,0)
-            for (int x = 20; x < Main.maxTilesX - 20; x++)
-            {
-                for (int y = 20; y < Main.maxTilesY - 20; y++)
-                {
-                    Tile t = Framing.GetTileSafely(x, y);
-                    if (t.HasTile && t.TileType == altarType && t.TileFrameX == 0 && t.TileFrameY == 0)
-                    {
-                        Vector2 pos = new((x + 1.5f) * 16f, (y + 1.5f) * 16f);
-                        float dSq = Vector2.DistanceSquared(origin, pos);
-                        if (dSq < bestDistSq)
-                        {
-                            bestDistSq = dSq;
-                            bestPos = pos;
-                            found = true;
-                        }
-                    }
-                }
-            }
-            return bestPos;
+            found = !float.IsInfinity(best);
+            return result;
         }
 
         public void SetLocalReviveWaypoint(bool active, Vector2 worldPos, string label)
@@ -1038,12 +1131,13 @@ namespace Gravebound.Common.Systems
             _reviveWaypointLabel = label ?? "Revive Altar";
 
             // Sync local quest card automatically when server sends a Work Bench or Revival Temple waypoint
-            if (active && label != null && label.Contains("Work Bench"))
+            if (active && label != null && (label.Contains("Work Bench") || label == "Craft Compass Anywhere"))
             {
+                if (label == "Craft Compass Anywhere") _reviveWaypointActive = false;
                 _questActive = true;
                 _questStage = 1;
             }
-            else if (active && label != null && label.Contains("Revival"))
+            else if (active && label != null && label.Contains("Revival") && GetGhostPlayers().Count > 0)
             {
                 _questActive = true;
                 _questStage = 2;
@@ -1071,7 +1165,8 @@ namespace Gravebound.Common.Systems
             if (whoAmI < 0 || whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active)
                 return;
             var mp = Main.player[whoAmI].GetModPlayer<GraveboundPlayer>();
-            if (!mp.isGhost) return;
+            if (!mp.isGhost || InTransit(whoAmI) || !float.IsFinite(worldPos.X) || !float.IsFinite(worldPos.Y)) return;
+            if (Vector2.DistanceSquared(Main.player[whoAmI].Center, worldPos) > 1600f * 1600f) return;
 
             var cfg = ModContent.GetInstance<GraveboundConfig>();
             int duration = Math.Max(10, cfg?.GhostLanternDurationSeconds ?? 45) * 60;
@@ -1097,7 +1192,8 @@ namespace Gravebound.Common.Systems
                 return;
             Player starter = Main.player[whoAmI];
             var starterMp = starter.GetModPlayer<GraveboundPlayer>();
-            if (starterMp.isGhost)
+            if (starter.dead || starterMp.isGhost || !ValidAltar(tileX, tileY, isBlackChapel) ||
+                isBlackChapel && (!starterMp.inHellPrison || !PrisonTileBounds.Contains(tileX, tileY)))
                 return;
 
             var cfg = ModContent.GetInstance<GraveboundConfig>();
@@ -1110,7 +1206,8 @@ namespace Gravebound.Common.Systems
                 return;
             }
 
-            if (!isBlackChapel && GetGhostPlayers().Count == 0)
+            if (!isBlackChapel && !GetGhostPlayers().Exists(g => !InTransit(g.whoAmI) &&
+                (cfg.AltarReviveServerWide || Vector2.Distance(g.Center, altarCenter) <= cfg.AltarReviveLocalRange)))
             {
                 Gravebound.SendChatToPlayer(whoAmI, "[Gravebound] There are no Wandering Spirits to summon right now.", new Color(170, 205, 230));
                 return;
@@ -1150,11 +1247,34 @@ namespace Gravebound.Common.Systems
             }
         }
 
+        private static bool ValidAltar(int x, int y, bool chapel)
+        {
+            int expected = chapel ? ModContent.TileType<BlackChapelAltar>() : ModContent.TileType<ReviveTempleAltar>();
+            if (!WorldGen.InWorld(x, y, 3)) return false;
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    Tile tile = Main.tile[x + i, y + j];
+                    if (!tile.HasTile || tile.TileType != expected || tile.TileFrameX != i * 18 || tile.TileFrameY != j * 18)
+                        return false;
+                }
+            return true;
+        }
+
         private void ServerTickRitual()
         {
             var cfg = ModContent.GetInstance<GraveboundConfig>();
             float radius = cfg?.RitualCircleRadius ?? 240f;
             Vector2 center = CurrentRitual.WorldCenter;
+
+            if (CurrentRitual.IsBlackChapel && HasPendingTransfer()) return;
+            if (!ValidAltar(CurrentRitual.TileX, CurrentRitual.TileY, CurrentRitual.IsBlackChapel))
+            {
+                CurrentRitual.Active = false;
+                BroadcastRitualState();
+                BroadcastVfx(VfxEventType.RitualFail, center);
+                return;
+            }
 
             // Count living players holding the circle
             int insideCount = 0;
@@ -1226,7 +1346,7 @@ namespace Gravebound.Common.Systems
                 Player p = Main.player[i];
                 if (!p.active) continue;
                 var mp = p.GetModPlayer<GraveboundPlayer>();
-                if (!mp.isGhost) continue;
+                if (!mp.isGhost || InTransit(i)) continue;
 
                 if (!serverWide && Vector2.Distance(p.Center, altarCenter) > range)
                     continue;
@@ -1258,6 +1378,7 @@ namespace Gravebound.Common.Systems
 
         private void ServerCompleteBlackChapelEscape()
         {
+            _prisoners.Clear();
             Vector2 surfaceSpawn = new(Main.spawnTileX * 16f, (Main.spawnTileY - 3) * 16f);
 
             for (int i = 0; i < Main.maxPlayers; i++)
@@ -1266,25 +1387,19 @@ namespace Gravebound.Common.Systems
                 if (!p.active) continue;
                 var mp = p.GetModPlayer<GraveboundPlayer>();
 
-                bool wasImprisoned = mp.inHellPrison || mp.isGhost;
+                if (!mp.inHellPrison) continue;
                 mp.inHellPrison = false;
                 mp.isGhost = false;
                 mp.anchorWhoAmI = -1;
-
-                if (wasImprisoned)
-                {
-                    p.statLife = Math.Max(1, p.statLifeMax2);
-                    BroadcastPlayerState(i);
-                    BroadcastTeleport(i, surfaceSpawn + new Vector2(Main.rand.NextFloat(-40f, 40f), 0f));
-
-                    // If they still have confiscated items in the vault, return them safely on escape!
-                    TryServerRestoreVaultForPlayer(i, silentIfEmpty: true);
-                }
+                p.statLife = Math.Max(1, p.statLifeMax2);
+                BroadcastPlayerState(i);
+                BroadcastTeleport(i, surfaceSpawn + new Vector2(Main.rand.NextFloat(-40f, 40f), 0f));
+                TryServerRestoreVaultForPlayer(i, silentIfEmpty: true);
             }
 
             ServerWipeActive = false;
             PrisonEscapeAlerted = false;
-            LastGhostPlayerWhoAmI = -1;
+            if (GetGhostPlayers().Count == 0) LastGhostPlayerWhoAmI = -1;
             BroadcastSystemState();
             BroadcastVfx(VfxEventType.PrisonEscape, surfaceSpawn);
             Gravebound.BroadcastChat(
@@ -1292,17 +1407,8 @@ namespace Gravebound.Common.Systems
                 new Color(255, 210, 120));
         }
 
-        public void ServerHandleReviveConsumable(int userWhoAmI, int maxReviveCount, float hpFraction, bool applyWeakness, Vector2 origin)
+        private void ServerHandleReviveConsumable(int userWhoAmI, List<Player> ghosts, int maxReviveCount, float hpFraction, Vector2 origin)
         {
-            var ghosts = GetGhostPlayers();
-            if (ghosts.Count == 0)
-            {
-                Gravebound.SendChatToPlayer(userWhoAmI, "[Gravebound] No Wandering Spirits answered the call.", new Color(165, 200, 225));
-                return;
-            }
-
-            ghosts.Sort((a, b) => Vector2.DistanceSquared(a.Center, origin).CompareTo(Vector2.DistanceSquared(b.Center, origin)));
-
             var revivedList = new List<(byte whoAmI, string name)>();
             foreach (Player g in ghosts)
             {
@@ -1312,10 +1418,7 @@ namespace Gravebound.Common.Systems
                 mp.anchorWhoAmI = -1;
                 g.statLife = Math.Max(1, (int)(g.statLifeMax2 * hpFraction));
 
-                if (applyWeakness)
-                {
-                    g.AddBuff(ModContent.BuffType<ResurrectionWeakness>(), 60 * 25);
-                }
+                g.AddBuff(ModContent.BuffType<ResurrectionWeakness>(), 60 * 25, quiet: false);
 
                 Vector2 dest = origin + new Vector2(Main.rand.NextFloat(-24f, 24f), -16f);
                 BroadcastPlayerState(g.whoAmI);
@@ -1364,7 +1467,6 @@ namespace Gravebound.Common.Systems
             EnsureAshenGaolBuilt();
             BroadcastPrisonBounds();
 
-            _pendingAbductionWhoAmIs.Clear();
             var cutsceneList = new List<(byte whoAmI, string name)>();
 
             foreach (int id in victimIds)
@@ -1373,20 +1475,30 @@ namespace Gravebound.Common.Systems
                 Player p = Main.player[id];
                 var mp = p.GetModPlayer<GraveboundPlayer>();
 
+                if (mp.inHellPrison || InTransit(id) || p.dead || ConfiscationVault.ContainsKey(mp.PersistentKey)) continue;
+                if (Main.netMode == NetmodeID.Server && !mp.KeyRegistered) continue;
+                if (Main.netMode == NetmodeID.Server) RemoteClient.CheckSection(id, GetPrisonSpawnWorldPos());
+                if (Main.netMode == NetmodeID.SinglePlayer) mp.ApplySyncedState(true, -1, false);
                 mp.isGhost = true;
                 mp.anchorWhoAmI = -1;
                 BroadcastPlayerState(id);
-                if (Main.netMode == NetmodeID.SinglePlayer)
-                    mp.ApplySyncedState(true, -1, mp.inHellPrison);
-
-                _pendingAbductionWhoAmIs.Add(id);
+                _transferTicks[id] = SceneTiming.Transfer;
+                _transferKeys[id] = mp.PersistentKey;
                 cutsceneList.Add(((byte)id, p.name));
             }
 
             if (cutsceneList.Count == 0) return;
 
-            _pendingAbductionIsFullWipe = isFullWipe;
-            _pendingAbductionTimer = 228; // 3.8s -> wake up in cell block
+            if (isFullWipe)
+            {
+                if (WardenDefeated && !NPC.AnyNPCs(ModContent.NPCType<WardenOfThePit>()))
+                    ServerSpawnWardenAdmin(new Vector2((PrisonTileBounds.X + 185) * 16f, (PrisonTileBounds.Y + 62) * 16f));
+                ServerWipeActive = true;
+                WardenDefeated = PrisonEscapeAlerted = CurrentRitual.Active = false;
+                LastGhostPlayerWhoAmI = -1;
+                BroadcastSystemState();
+                BroadcastRitualState();
+            }
 
             BroadcastTypedCutscene(mode, cutsceneList);
 
@@ -1413,7 +1525,7 @@ namespace Gravebound.Common.Systems
                     cs.Write(v.whoAmI);
                     cs.Write(v.name ?? "Spirit");
                 }
-                cs.Send();
+                foreach (var v in list) cs.Send(v.whoAmI);
             }
             else
             {
@@ -1421,38 +1533,16 @@ namespace Gravebound.Common.Systems
             }
         }
 
-        private void ExecutePendingAbductionTransfer()
-        {
-            if (_pendingAbductionIsFullWipe)
-            {
-                ServerWipeActive = true;
-                WardenDefeated = false;
-                PrisonEscapeAlerted = false;
-                CurrentRitual.Active = false;
-                LastGhostPlayerWhoAmI = -1;
-            }
-
-            foreach (int id in _pendingAbductionWhoAmIs)
-            {
-                if (id >= 0 && id < Main.maxPlayers && Main.player[id].active)
-                    ServerSendSinglePlayerToPrison(id, notify: false);
-            }
-
-            _pendingAbductionWhoAmIs.Clear();
-            BroadcastSystemState();
-            BroadcastPrisonBounds();
-            BroadcastRitualState();
-        }
-
         public void ServerSendSinglePlayerToPrison(int whoAmI, bool notify)
         {
             if (whoAmI < 0 || whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active)
                 return;
 
-            EnsureAshenGaolBuilt();
-
             Player p = Main.player[whoAmI];
             var mp = p.GetModPlayer<GraveboundPlayer>();
+            if (mp.inHellPrison || p.dead || InTransit(whoAmI) || (Main.netMode == NetmodeID.Server && !mp.KeyRegistered)) return;
+            EnsureAshenGaolBuilt();
+            BroadcastPrisonBounds();
             string vaultKey = string.IsNullOrEmpty(mp.PersistentKey) ? p.name : mp.PersistentKey;
 
             // Guard against overwriting an existing vault entry — NEVER lose player items!
@@ -1474,8 +1564,21 @@ namespace Gravebound.Common.Systems
                     if (!p.dye[i].IsAir)
                         saved.Add(new ConfiscatedItemEntry { SlotType = 2, SlotIndex = (short)i, Item = p.dye[i].Clone() });
                 }
-                ConfiscationVault[vaultKey] = saved;
+                for (int i = 0; i < p.miscEquips.Length; i++)
+                    if (!p.miscEquips[i].IsAir)
+                        saved.Add(new ConfiscatedItemEntry { SlotType = 3, SlotIndex = (short)i, Item = p.miscEquips[i].Clone() });
+                for (int i = 0; i < p.miscDyes.Length; i++)
+                    if (!p.miscDyes[i].IsAir)
+                        saved.Add(new ConfiscatedItemEntry { SlotType = 4, SlotIndex = (short)i, Item = p.miscDyes[i].Clone() });
+                if (saved.Count > 0) ConfiscationVault[vaultKey] = saved;
             }
+            else
+            {
+                // Never clear another inventory over an unresolved vault.
+                Gravebound.SendChatToPlayer(whoAmI, "Your previous vault must be restored before re-entry.", Color.Orange);
+                return;
+            }
+            _prisoners.Add(vaultKey);
 
             // Tell client to clear inventory & equip Burlap Prison Rags + Copper Pickaxe
             if (Main.netMode == NetmodeID.Server)
@@ -1575,7 +1678,7 @@ namespace Gravebound.Common.Systems
                     BroadcastTeleport(i, cellSpawn + new Vector2(Main.rand.NextFloat(-36f, 36f), 0f));
                 }
             }
-            Gravebound.BroadcastChat("[Gravebound] The Ashen Gaol labyrinth has been rebuilt (v2).", new Color(255, 155, 85));
+            Gravebound.BroadcastChat("[Gravebound] The Ashen Gaol citadel has been rebuilt (v4).", new Color(255, 155, 85));
         }
 
         public Vector2 GetPrisonSpawnWorldPos()
@@ -1589,7 +1692,10 @@ namespace Gravebound.Common.Systems
         public void EnsureAshenGaolBuilt()
         {
             if (PrisonGenerated && PrisonTileBounds != Rectangle.Empty && PrisonLayoutVersion >= CurrentPrisonLayoutVersion)
+            {
+                EnsurePrisonResidents();
                 return;
+            }
 
             // =========================================================================
             //  THE ASHEN GAOL CITADEL (v4) — 220 x 72 Overhauled Hell City Prison
@@ -1738,16 +1844,19 @@ namespace Gravebound.Common.Systems
             WallPatch(8, 46, 46, 14, WallID.ObsidianBrickUnsafe);
             Plat(12, 54, 42);
             // Iron scaffolding trim & mining cart track across the foundry deck!
-            for (int mx = 14; mx <= 50; mx++)
+            for (int mx = 24; mx <= 42; mx++)
             {
                 Tile mt = Framing.GetTileSafely(startX + mx, startY + 53);
                 if (!mt.HasTile)
                 {
-                    mt.HasTile = true;
-                    mt.TileType = TileID.MinecartTrack;
+                    WorldGen.PlaceTile(startX + mx, startY + 53, TileID.MinecartTrack, mute: true, forced: true);
                 }
             }
-            // Functional Hellforge + Iron Anvil right inside the Quarry Foundry!
+            // Leave solid work bays on either side of the rails.
+            Carve(14, 50, 10, 4);
+            Carve(43, 50, 5, 4);
+            FloorStrip(14, 54, 10, TileID.IronBrick);
+            FloorStrip(43, 54, 5, TileID.IronBrick);
             PlaceFurniture(16, 53, TileID.Hellforge);
             PlaceFurniture(21, 53, TileID.Anvils);
             PlaceFurniture(44, 53, TileID.WorkBenches);
@@ -1953,13 +2062,30 @@ namespace Gravebound.Common.Systems
             PrisonGenerated = true;
             PrisonLayoutVersion = CurrentPrisonLayoutVersion;
 
-            if (Main.netMode == NetmodeID.Server)
-                NetMessage.SendTileSquare(-1, startX, startY, w, h);
+            for (int x = startX; x < startX + w; ++x)
+                for (int y = startY; y < startY + h; ++y)
+                    if (Main.tile[x, y].HasTile && !Main.tileFrameImportant[Main.tile[x, y].TileType])
+                        WorldGen.TileFrame(x, y);
 
+            if (Main.netMode == NetmodeID.Server)
+                for (int x = 0; x < w; x += 40)
+                    for (int y = 0; y < h; y += 40)
+                        NetMessage.SendTileSquare(-1, startX + x, startY + y, Math.Min(40, w - x), Math.Min(40, h - y));
+
+            EnsurePrisonResidents();
+        }
+
+        private void EnsurePrisonResidents()
+        {
+            int startX = PrisonTileBounds.X;
+            int startY = PrisonTileBounds.Y;
             // Spawn Demon Warden merchant inside Ashen Market Plaza safe hub!
             Vector2 wardenNpcPos = new((startX + 86) * 16f, (startY + 54) * 16f);
-            int dw = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)wardenNpcPos.X, (int)wardenNpcPos.Y, ModContent.NPCType<DemonWardenNPC>());
-            if (dw >= 0 && dw < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, dw);
+            if (!NPC.AnyNPCs(ModContent.NPCType<DemonWardenNPC>()))
+            {
+                int dw = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)wardenNpcPos.X, (int)wardenNpcPos.Y, ModContent.NPCType<DemonWardenNPC>());
+                if (dw >= 0 && dw < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, dw);
+            }
 
             // Spawn 6 patrolling Iron Imp Guards across city streets, barracks, and vault keep
             int[][] guards =
@@ -1971,14 +2097,18 @@ namespace Gravebound.Common.Systems
                 new[] { 174, 21 },
                 new[] { 150, 63 }
             };
-            foreach (int[] gc in guards)
+            if (!NPC.AnyNPCs(ModContent.NPCType<IronImpGuard>()))
             {
-                Vector2 gpos = new((startX + gc[0]) * 16f, (startY + gc[1]) * 16f);
-                int gi = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)gpos.X, (int)gpos.Y, ModContent.NPCType<IronImpGuard>());
-                if (gi >= 0 && gi < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, gi);
+                foreach (int[] gc in guards)
+                {
+                    Vector2 gpos = new((startX + gc[0]) * 16f, (startY + gc[1]) * 16f);
+                    int gi = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)gpos.X, (int)gpos.Y, ModContent.NPCType<IronImpGuard>());
+                    if (gi >= 0 && gi < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, gi);
+                }
             }
 
             // Spawn the Warden of the Pit guarding The Black Chapel Cathedral!
+            if (WardenDefeated || NPC.AnyNPCs(ModContent.NPCType<WardenOfThePit>())) return;
             Vector2 bossPos = new((startX + 190) * 16f, (startY + 62) * 16f);
             int wb = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)bossPos.X, (int)bossPos.Y, ModContent.NPCType<WardenOfThePit>());
             if (wb >= 0 && wb < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, wb);
@@ -2007,10 +2137,11 @@ namespace Gravebound.Common.Systems
                 for (int y = startY + 63; y < startY + 67; y++)
                 {
                     Tile t = Framing.GetTileSafely(x, y);
-                    if (!t.HasTile)
+                    if (!t.HasTile && !Main.player.Any(p => p.active && p.Hitbox.Intersects(new Rectangle(x * 16, y * 16, 16, 16))))
                     {
                         t.HasTile = true;
                         t.TileType = (ushort)ModContent.TileType<BrimstoneOre>();
+                        WorldGen.SquareTileFrame(x, y);
                         anyChanged = true;
                     }
                 }
@@ -2042,6 +2173,8 @@ namespace Gravebound.Common.Systems
             var mp = p.GetModPlayer<GraveboundPlayer>();
             string key = string.IsNullOrEmpty(mp.PersistentKey) ? p.name : mp.PersistentKey;
 
+            Vector2 vault = new((VaultChestTilePos.X + 1) * 16f, (VaultChestTilePos.Y + 1) * 16f);
+            if (!mp.inHellPrison || mp.isGhost || p.dead || !PrisonGenerated || Vector2.Distance(p.Center, vault) > 240f) return;
             if (!ConfiscationVault.TryGetValue(key, out var entries) || entries.Count == 0)
             {
                 Gravebound.SendChatToPlayer(whoAmI, "[Gravebound] The Confiscation Vault holds nothing in your name.", new Color(195, 200, 210));
@@ -2050,7 +2183,7 @@ namespace Gravebound.Common.Systems
 
             var cfg = ModContent.GetInstance<GraveboundConfig>();
             int bailCost = cfg?.VaultBailHellScripCost ?? 15;
-            bool unlocked = WardenDefeated;
+            bool unlocked = WardenDefeated || bailCost == 0;
 
             if (!unlocked)
             {
@@ -2094,6 +2227,7 @@ namespace Gravebound.Common.Systems
 
             if (!ConfiscationVault.TryGetValue(key, out var entries) || entries.Count == 0)
             {
+                ConfiscationVault.Remove(key);
                 if (!silentIfEmpty)
                     Gravebound.SendChatToPlayer(whoAmI, "[Gravebound] No confiscated items remain for you.", new Color(195, 200, 210));
                 return;
@@ -2125,18 +2259,26 @@ namespace Gravebound.Common.Systems
 
         public void ServerClearPrisonAdmin()
         {
+            for (int i = 0; i < Main.maxPlayers; i++)
+            {
+                if (!InTransit(i)) continue;
+                ForgetPendingTransfer(i);
+                if (Main.player[i].active) ServerLeaveTestGhost(i);
+            }
+            CurrentRitual.Active = false;
+            BroadcastRitualState();
             ServerCompleteBlackChapelEscape();
         }
 
         public void ServerReviveAllAdmin()
         {
-            var cfg = ModContent.GetInstance<GraveboundConfig>();
             Vector2 center = new(Main.spawnTileX * 16f, (Main.spawnTileY - 3) * 16f);
-            ServerCompleteReviveRitual(center, cfg);
+            ServerCompleteReviveRitual(center, null);
         }
 
         public void ServerSpawnWardenAdmin(Vector2 nearPos)
         {
+            if (NPC.AnyNPCs(ModContent.NPCType<WardenOfThePit>())) return;
             int idx = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)nearPos.X + 80, (int)nearPos.Y - 40, ModContent.NPCType<WardenOfThePit>());
             if (idx >= 0 && idx < Main.maxNPCs)
             {
@@ -2161,14 +2303,14 @@ namespace Gravebound.Common.Systems
                 pp.Write((byte)PacketType.SyncPlayerState);
                 pp.Write((byte)i);
                 pp.Write(mp.isGhost);
-                pp.Write((sbyte)mp.anchorWhoAmI);
+                pp.Write((short)mp.anchorWhoAmI);
                 pp.Write(mp.inHellPrison);
                 pp.Send(targetWhoAmI);
             }
 
             ModPacket sp = Mod.GetPacket();
             sp.Write((byte)PacketType.SyncSystemState);
-            sp.Write((sbyte)LastGhostPlayerWhoAmI);
+            sp.Write((short)LastGhostPlayerWhoAmI);
             sp.WriteVector2(LastGhostPosition);
             sp.Write(ServerWipeActive);
             sp.Write(WardenDefeated);
@@ -2203,7 +2345,7 @@ namespace Gravebound.Common.Systems
             packet.Write((byte)PacketType.SyncPlayerState);
             packet.Write((byte)whoAmI);
             packet.Write(mp.isGhost);
-            packet.Write((sbyte)mp.anchorWhoAmI);
+            packet.Write((short)mp.anchorWhoAmI);
             packet.Write(mp.inHellPrison);
             packet.Send();
         }
@@ -2213,7 +2355,7 @@ namespace Gravebound.Common.Systems
             if (Main.netMode != NetmodeID.Server) return;
             ModPacket packet = Mod.GetPacket();
             packet.Write((byte)PacketType.SyncSystemState);
-            packet.Write((sbyte)LastGhostPlayerWhoAmI);
+            packet.Write((short)LastGhostPlayerWhoAmI);
             packet.WriteVector2(LastGhostPosition);
             packet.Write(ServerWipeActive);
             packet.Write(WardenDefeated);
@@ -2250,18 +2392,22 @@ namespace Gravebound.Common.Systems
 
         public void BroadcastTeleport(int whoAmI, Vector2 dest)
         {
+            if ((uint)whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active) return;
+            Player player = Main.player[whoAmI];
+            if (Main.netMode == NetmodeID.Server)
+                RemoteClient.CheckSection(whoAmI, dest);
+            player.Teleport(dest, TeleportationStyleID.RodOfDiscord);
+            player.velocity = Vector2.Zero;
+            player.fallStart = (int)(dest.Y / 16f);
             if (Main.netMode == NetmodeID.Server)
             {
+                NetMessage.SendData(MessageID.PlayerLifeMana, -1, -1, null, whoAmI);
                 ModPacket packet = Mod.GetPacket();
                 packet.Write((byte)PacketType.TeleportPlayer);
                 packet.Write((byte)whoAmI);
                 packet.WriteVector2(dest);
+                packet.Write(player.statLife);
                 packet.Send();
-            }
-            else if (whoAmI < Main.maxPlayers && Main.player[whoAmI].active)
-            {
-                Main.player[whoAmI].Teleport(dest, TeleportationStyleID.RodOfDiscord);
-                Main.player[whoAmI].velocity = Vector2.Zero;
             }
         }
 
@@ -2425,18 +2571,22 @@ namespace Gravebound.Common.Systems
                 DrawSpectralChain(sb, pixel, g.Center, anchor.Center);
             }
 
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
+                DepthStencilState.None, RasterizerState.CullNone, null, Main.GameViewMatrix.TransformationMatrix);
+
             // 2. Draw glowing Ghost Lantern pings visible to both living & ghost players
             foreach (GhostLanternMarker l in Lanterns)
             {
                 Vector2 screenPos = l.Position - Main.screenPosition;
                 float pulse = 0.78f + 0.22f * (float)Math.Sin(Main.GlobalTimeWrappedHourly * 5f + l.Position.X);
-                Color outer = new Color(65, 195, 245) * (0.45f * pulse);
-                Color inner = new Color(210, 248, 255) * (0.9f * pulse);
-
-                sb.Draw(pixel, new Rectangle((int)screenPos.X - 18, (int)screenPos.Y - 18, 36, 36), outer);
-                sb.Draw(pixel, new Rectangle((int)screenPos.X - 7, (int)screenPos.Y - 11, 14, 22), inner);
-                // Vertical beacon sliver
-                sb.Draw(pixel, new Rectangle((int)screenPos.X - 2, (int)screenPos.Y - 64, 4, 64), outer * 0.6f);
+                float fade = Math.Min(1f, l.TimeLeft / 45f);
+                screenPos.Y -= MathF.Sin(Main.GlobalTimeWrappedHourly * 3f + l.OwnerWhoAmI) * 3f;
+                Color outer = new Color(65, 195, 245) * (.4f * pulse * fade);
+                sb.Draw(pixel, new Rectangle((int)screenPos.X - 1, (int)screenPos.Y - 64, 2, 64), outer);
+                Texture2D lamp = _lantern.Value;
+                sb.Draw(lamp, screenPos, null, Color.White * fade, 0, lamp.Size() / 2,
+                    new Vector2(1f + pulse * .1f), SpriteEffects.None, 0);
             }
 
             // 3. Draw active ritual chalk circle + progress bar
@@ -2502,7 +2652,8 @@ namespace Gravebound.Common.Systems
                 sb.Draw(pixel, new Rectangle((int)clamped.X - 3, (int)clamped.Y - 3, 6, 6), new Color(255, 228, 140));
 
                 // Compact label pill below beacon
-                Vector2 labelPos = new(clamped.X - textSize.X * 0.5f, clamped.Y + 14f);
+                Vector2 labelPos = new(MathHelper.Clamp(clamped.X - textSize.X * .5f, 10f,
+                    Math.Max(10f, vw - textSize.X - 10f)), clamped.Y + 14f);
                 sb.Draw(pixel, new Rectangle((int)labelPos.X - 6, (int)labelPos.Y - 2, (int)textSize.X + 12, (int)textSize.Y + 2),
                     new Color(14, 18, 28, 220));
                 Utils.DrawBorderString(sb, text, labelPos, new Color(218, 174, 82));
@@ -2573,14 +2724,15 @@ namespace Gravebound.Common.Systems
                     int stars = lp.CountItem(ItemID.FallenStar);
                     bool haveAll = ironBars >= 3 && stars >= 1;
 
-                    line1 = "1. Go to a Work Bench & craft Altar Temple Compass";
+                    line1 = "1. Craft an Altar Temple Compass";
                     line2 = $"   Need: {ironBars}/3 Iron/Lead Bars   +   {stars}/1 Fallen Star";
                     line2Color = haveAll ? new Color(110, 238, 158) : new Color(235, 204, 132);
                 }
                 else
                 {
                     line1 = "2. Follow the Compass beacon to the Revival Temple";
-                    line2 = "   Altar cost: 50 Silver (or craft: 20 Stone, 4 Torches, 3 Stars)";
+                    var cfg = ModContent.GetInstance<GraveboundConfig>();
+                    line2 = $"   Hold the circle for {cfg.RitualDurationSeconds}s • Tithe of {cfg.AltarTitheSilver} silver";
                     line2Color = new Color(150, 224, 255);
                 }
 

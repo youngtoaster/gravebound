@@ -56,8 +56,17 @@ namespace Gravebound.Common.Systems
             _decisionInterface.SetState(_decisionUI);
         }
 
+        public override void ClearWorld()
+        {
+            _decisionUI?.ClearPrompt();
+            _decisionInterface?.SetState(null);
+            _anchorSwapInterface?.SetState(null);
+            _lastUpdateGameTime = null;
+        }
+
         public override void UpdateUI(GameTime gameTime)
         {
+            if (PortalCutsceneSystem.Instance?.IsPlaying == true) return;
             _lastUpdateGameTime = gameTime;
 
             bool showSwap = Main.LocalPlayer != null
@@ -96,6 +105,7 @@ namespace Gravebound.Common.Systems
 
         public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
         {
+            if (PortalCutsceneSystem.Instance?.IsPlaying == true) return;
             int inventoryIndex = layers.FindIndex(layer => layer.Name.Equals("Vanilla: Inventory"));
             if (inventoryIndex != -1)
             {

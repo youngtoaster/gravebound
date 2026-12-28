@@ -42,6 +42,8 @@ namespace Gravebound.Content.NPCs
             Music = MusicID.Boss2;
         }
 
+        public override bool CheckActive() => GraveboundSystem.Instance?.HasPrisoners != true;
+
         public override bool CanHitPlayer(Player target, ref int cooldownSlot)
         {
             return GraveboundSystem.Instance?.PrisonEscapeAlerted == true;
@@ -80,11 +82,15 @@ namespace Gravebound.Content.NPCs
 
         public override void AI()
         {
+            if (!NPC.HasValidTarget) NPC.TargetClosest(faceTarget: true);
+            if (!NPC.HasValidTarget) return;
             Player target = Main.player[NPC.target];
             if (!target.active || target.dead || target.GetModPlayer<GraveboundPlayer>().isGhost)
             {
                 NPC.TargetClosest(faceTarget: true);
+                if (!NPC.HasValidTarget) return;
                 target = Main.player[NPC.target];
+                if (target.GetModPlayer<GraveboundPlayer>().isGhost) return;
             }
 
             // Periodic ember volley so the mini-boss fight stays lively inside the chamber
@@ -107,15 +113,7 @@ namespace Gravebound.Content.NPCs
 
         public override void FindFrame(int frameHeight)
         {
-            if (System.Math.Abs(NPC.velocity.X) > 0.15f)
-                NPC.direction = NPC.velocity.X >= 0f ? 1 : -1;
-            NPC.spriteDirection = NPC.direction;
-            NPC.frameCounter += System.Math.Abs(NPC.velocity.X) > 0.25f ? 1.45 : 0.75;
-            if (NPC.frameCounter >= 8)
-            {
-                NPC.frameCounter = 0;
-                NPC.frame.Y = (NPC.frame.Y + frameHeight) % (Main.npcFrameCount[Type] * frameHeight);
-            }
+            GaolAnimation.Walk(NPC, frameHeight);
         }
 
         public override void OnKill()

@@ -1,17 +1,15 @@
-using Gravebound.Common.Systems;
 using Terraria;
-using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace Gravebound.Content.Items
 {
-    public class LazarusIncense : ModItem
+    public class LazarusIncense : SpiritRite
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(9, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -27,35 +25,6 @@ namespace Gravebound.Content.Items
             Item.rare = ItemRarityID.LightRed;
             Item.value = Item.buyPrice(gold: 8);
             Item.UseSound = SoundID.Item29;
-        }
-
-        public override bool CanUseItem(Player player)
-        {
-            return GraveboundSystem.GetGhostPlayers().Count > 0;
-        }
-
-        public override bool? UseItem(Player player)
-        {
-            if (player.whoAmI == Main.myPlayer)
-            {
-                SoundEngine.PlaySound(SoundID.Item29 with { Volume = 0.95f, Pitch = -0.15f }, player.Center);
-
-                if (Main.netMode == NetmodeID.MultiplayerClient)
-                {
-                    ModPacket packet = Mod.GetPacket();
-                    packet.Write((byte)PacketType.RequestUseReviveItem);
-                    packet.Write((byte)3);       // Revive up to 3 ghosts simultaneously
-                    packet.Write(0.50f);         // 50% HP
-                    packet.Write(true);          // Brief Resurrection Weakness debuff
-                    packet.WriteVector2(player.Center);
-                    packet.Send();
-                }
-                else
-                {
-                    GraveboundSystem.Instance?.ServerHandleReviveConsumable(player.whoAmI, 3, 0.50f, true, player.Center);
-                }
-            }
-            return true;
         }
 
         public override void AddRecipes()

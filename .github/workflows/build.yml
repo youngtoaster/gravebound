@@ -1,0 +1,34 @@
+name: Build Gravebound
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Gravebound
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Check timings and texture layout
+        run: |
+          dotnet run --project Gravebound/tools/SceneTests
+          python3 -m pip install Pillow
+          python3 Gravebound/tools/validate.py
+      - name: Get stable tModLoader
+        run: |
+          curl -fLSs --retry 3 https://github.com/tModLoader/tModLoader/releases/download/v2026.10.3.1/tModLoader.zip -o tml.zip
+          unzip -q tml.zip -d tml
+      - name: Compile and package
+        run: dotnet build Gravebound/Gravebound.csproj -c Release -p:TmlDir="$PWD/tml" -p:ExtraBuildModFlags="-tmlsavedirectory $PWD/save"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gravebound
+          path: save/Mods/Gravebound.tmod
+          if-no-files-found: error

@@ -34,6 +34,8 @@ namespace Gravebound.Content.NPCs
             return CurrencyId;
         }
 
+        public override void Unload() => CurrencyId = -1;
+
         public override void PostSetupContent()
         {
             EnsureRegistered();
@@ -86,13 +88,7 @@ namespace Gravebound.Content.NPCs
 
         public override void FindFrame(int frameHeight)
         {
-            NPC.spriteDirection = NPC.direction;
-            NPC.frameCounter += System.Math.Abs(NPC.velocity.X) > 0.25f ? 1.6 : 1.0;
-            if (NPC.frameCounter >= 9)
-            {
-                NPC.frameCounter = 0;
-                NPC.frame.Y = (NPC.frame.Y + frameHeight) % (Main.npcFrameCount[Type] * frameHeight);
-            }
+            GaolAnimation.Walk(NPC, frameHeight);
         }
 
         public override List<string> SetNPCNameList()

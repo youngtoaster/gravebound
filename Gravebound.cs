@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Gravebound.Common.Players;
+using Gravebound.Content.Items;
 using Gravebound.Common.Systems;
 using Microsoft.Xna.Framework;
 using Terraria;
@@ -21,13 +22,13 @@ namespace Gravebound
         RequestSwapAnchor = 2,
         RequestPlaceLantern = 3,
         RequestStartRitual = 4,
-        RequestUseReviveItem = 5,
+        RequestSpiritRite = 5,
         RequestOpenVault = 6,
         RegisterPlayerKey = 7,
         RequestSyncSnapshot = 8,
         RequestJoinPrison = 9,
         AnchorDecisionResponse = 10,
-        RequestBanishGhost = 11,
+        RequestLeaveGhost = 11,
         RequestLocateAltar = 12,
         RequestRepromptGhost = 13,
 
@@ -46,7 +47,8 @@ namespace Gravebound
         ShowAnchorDecisionPopup = 31,
         SetReviveWaypoint = 32,
         StartPortalCutscene = 33,
-        StartTypedCutscene = 34
+        StartTypedCutscene = 34,
+        SpendSpiritRite = 35
     }
 
     public enum VfxEventType : byte
@@ -84,26 +86,16 @@ namespace Gravebound
             PacketType type = (PacketType)reader.ReadByte();
             bool isServer = Main.netMode == NetmodeID.Server;
 
+            // Reject messages from the wrong side before reading any variable-size payload.
+            if (isServer && ((byte)type >= 20 || (uint)whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active)) return;
+            if (!isServer && (byte)type < 20) return;
+
             switch (type)
             {
                 case PacketType.RegisterPlayerKey:
                     {
-                        byte playerIndex = reader.ReadByte();
                         string key = reader.ReadString();
-                        if (isServer)
-                        {
-                            byte authIndex = (byte)whoAmI;
-                            if (authIndex < Main.maxPlayers && Main.player[authIndex].active)
-                            {
-                                var mp = Main.player[authIndex].GetModPlayer<GraveboundPlayer>();
-                                mp.PersistentKey = string.IsNullOrWhiteSpace(key) ? Main.player[authIndex].name : key;
-                                GraveboundSystem.Instance?.SendFullSnapshotToClient(whoAmI);
-                            }
-                        }
-                        else if (playerIndex < Main.maxPlayers && Main.player[playerIndex].active)
-                        {
-                            Main.player[playerIndex].GetModPlayer<GraveboundPlayer>().PersistentKey = key;
-                        }
+                        GraveboundSystem.Instance?.RegisterCharacter(whoAmI, key);
                         break;
                     }
 
@@ -156,18 +148,13 @@ namespace Gravebound
                         break;
                     }
 
-                case PacketType.RequestUseReviveItem:
-                    {
-                        byte maxCount = reader.ReadByte();
-                        float hpFraction = reader.ReadSingle();
-                        bool applyWeakness = reader.ReadBoolean();
-                        Vector2 origin = reader.ReadVector2();
-                        if (isServer)
-                        {
-                            GraveboundSystem.Instance?.ServerHandleReviveConsumable(whoAmI, maxCount, hpFraction, applyWeakness, origin);
-                        }
-                        break;
-                    }
+                case PacketType.RequestSpiritRite:
+                    GraveboundSystem.Instance?.ServerUseRite(whoAmI, reader.ReadByte(), reader.ReadInt32());
+                    break;
+
+                case PacketType.SpendSpiritRite:
+                    SpiritRite.Spend(Main.LocalPlayer, reader.ReadByte(), reader.ReadInt32());
+                    break;
 
                 case PacketType.RequestOpenVault:
                     if (isServer)
@@ -194,16 +181,9 @@ namespace Gravebound
                         break;
                     }
 
-                case PacketType.RequestBanishGhost:
-                    {
-                        CutsceneMode mode = (CutsceneMode)reader.ReadByte();
-                        Vector2 origin = reader.ReadVector2();
-                        if (isServer)
-                        {
-                            GraveboundSystem.Instance?.ServerHandleBanishSpell(whoAmI, mode, origin);
-                        }
-                        break;
-                    }
+                case PacketType.RequestLeaveGhost:
+                    GraveboundSystem.Instance?.ServerLeaveTestGhost(whoAmI);
+                    break;
 
                 case PacketType.RequestLocateAltar:
                     if (isServer)
@@ -284,7 +264,7 @@ namespace Gravebound
                     {
                         byte playerIdx = reader.ReadByte();
                         bool isGhost = reader.ReadBoolean();
-                        int anchorIdx = reader.ReadSByte();
+                        int anchorIdx = reader.ReadInt16();
                         bool inPrison = reader.ReadBoolean();
                         if (playerIdx < Main.maxPlayers)
                         {
@@ -300,7 +280,7 @@ namespace Gravebound
 
                 case PacketType.SyncSystemState:
                     {
-                        int lastGhostWho = reader.ReadSByte();
+                        int lastGhostWho = reader.ReadInt16();
                         Vector2 lastGhostPos = reader.ReadVector2();
                         bool wipeActive = reader.ReadBoolean();
                         bool wardenDefeated = reader.ReadBoolean();
@@ -345,9 +325,11 @@ namespace Gravebound
                     {
                         byte playerIdx = reader.ReadByte();
                         Vector2 dest = reader.ReadVector2();
+                        int life = reader.ReadInt32();
                         if (playerIdx < Main.maxPlayers && Main.player[playerIdx].active)
                         {
                             Player p = Main.player[playerIdx];
+                            p.statLife = Math.Max(1, life);
                             p.Teleport(dest, TeleportationStyleID.RodOfDiscord);
                             p.velocity = Vector2.Zero;
                             p.fallStart = (int)(p.position.Y / 16f);
@@ -401,6 +383,7 @@ namespace Gravebound
                 case PacketType.RestoreInventoryClient:
                     {
                         int itemCount = reader.ReadInt32();
+                        if (itemCount < 0 || itemCount > 256) return;
                         var restored = new System.Collections.Generic.List<(int slotType, int slotIndex, Item item)>(itemCount);
                         for (int i = 0; i < itemCount; i++)
                         {

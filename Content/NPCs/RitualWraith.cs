@@ -36,6 +36,12 @@ namespace Gravebound.Content.NPCs
         public override void AI()
         {
             NPC.TargetClosest(faceTarget: true);
+            if (!NPC.HasValidTarget)
+            {
+                NPC.velocity *= .94f;
+                NPC.EncourageDespawn(60);
+                return;
+            }
             Player target = Main.player[NPC.target];
 
             if (!target.active || target.dead || target.GetModPlayer<GraveboundPlayer>().isGhost)
@@ -45,7 +51,11 @@ namespace Gravebound.Content.NPCs
             }
 
             Vector2 toPlayer = (target.Center - NPC.Center).SafeNormalize(Vector2.Zero);
-            NPC.velocity = Vector2.Lerp(NPC.velocity, toPlayer * 3.4f, 0.06f);
+            NPC.localAI[0] += .07f;
+            Vector2 drift = new(-toPlayer.Y, toPlayer.X);
+            NPC.velocity = Vector2.Lerp(NPC.velocity, toPlayer * 3.4f + drift * (1.35f * System.MathF.Sin(NPC.localAI[0])), .06f);
+            NPC.rotation = NPC.velocity.X * .035f;
+            Lighting.AddLight(NPC.Center, .04f, .20f, .27f);
             NPC.spriteDirection = NPC.velocity.X >= 0f ? 1 : -1;
 
             if (Main.netMode != NetmodeID.Server && Main.rand.NextBool(8))

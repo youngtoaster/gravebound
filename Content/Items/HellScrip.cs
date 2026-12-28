@@ -9,7 +9,7 @@ namespace Gravebound.Content.Items
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(12, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 

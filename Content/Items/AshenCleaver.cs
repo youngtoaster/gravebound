@@ -14,7 +14,7 @@ namespace Gravebound.Content.Items
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(10, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -37,6 +37,8 @@ namespace Gravebound.Content.Items
 
         public override void MeleeEffects(Player player, Rectangle hitbox)
         {
+            if (Main.dedServ) return;
+            Lighting.AddLight(hitbox.Center.ToVector2(), .55f, .18f, .03f);
             if (Main.rand.NextBool(2))
             {
                 Dust d = Dust.NewDustDirect(new Vector2(hitbox.X, hitbox.Y), hitbox.Width, hitbox.Height,

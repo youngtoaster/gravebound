@@ -44,7 +44,9 @@ namespace Gravebound.Content.Tiles
             if (fail || effectOnly || noItem) return;
 
             // Award Hell-Scrip directly on breaking Brimstone Ore so prisoners always earn sentence currency
-            if (Main.netMode != NetmodeID.MultiplayerClient)
+            var prison = Common.Systems.GraveboundSystem.Instance;
+            if (Main.netMode != NetmodeID.MultiplayerClient && prison?.PrisonGenerated == true &&
+                prison.PrisonTileBounds.Contains(i, j))
             {
                 int scripAmount = Main.rand.NextBool(3) ? 2 : 1;
                 Item.NewItem(WorldGen.GetItemSource_FromTileBreak(i, j), i * 16, j * 16, 16, 16, ModContent.ItemType<HellScrip>(), scripAmount);

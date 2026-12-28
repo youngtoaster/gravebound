@@ -9,7 +9,7 @@ namespace Gravebound.Content.Items
     {
         public override void SetStaticDefaults()
         {
-            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(14, 4));
+            Main.RegisterItemAnimation(Type, new DrawAnimationVertical(7, 6));
             ItemID.Sets.AnimatesAsSoul[Type] = true;
         }
 
@@ -25,11 +25,7 @@ namespace Gravebound.Content.Items
         public override void AddRecipes()
         {
             CreateRecipe()
-                .AddIngredient(ItemID.IronBar, 3)
-                .Register();
-
-            CreateRecipe()
-                .AddIngredient(ItemID.LeadBar, 3)
+                .AddRecipeGroup(RecipeGroupID.IronBar, 3)
                 .Register();
         }
     }

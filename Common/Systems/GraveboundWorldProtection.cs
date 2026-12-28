@@ -53,7 +53,7 @@ namespace Gravebound.Common.Systems
         public override bool CanExplode(int i, int j, int type)
         {
             var sys = GraveboundSystem.Instance;
-            if (sys != null && sys.PrisonGenerated && sys.PrisonTileBounds.Contains(i, j))
+            if (ModContent.GetInstance<GraveboundConfig>().ProtectPrisonZone && sys != null && sys.PrisonGenerated && sys.PrisonTileBounds.Contains(i, j))
                 return false;
             return base.CanExplode(i, j, type);
         }

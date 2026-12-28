@@ -32,6 +32,20 @@ namespace Gravebound.Common.Players
         private Vector2 _ghostSmoothVel = Vector2.Zero;
         private bool _wasSentKey;
 
+        internal bool? CinematicGhost;
+        internal float CinematicOpacity = 1f;
+        private bool Locked => Player.whoAmI == Main.myPlayer && PortalCutsceneSystem.Instance?.ShouldLockControls == true;
+        private bool DrawAsGhost => CinematicGhost ?? isGhost;
+        internal bool KeyRegistered;
+
+        public override void PlayerDisconnect()
+        {
+            GraveboundSystem.Instance?.ForgetPendingTransfer(Player.whoAmI);
+            KeyRegistered = false;
+            isGhost = inHellPrison = false;
+            anchorWhoAmI = -1;
+        }
+
         // Ghost visual tint
         private static readonly Color GhostTint = new(115, 185, 232, 115);
 
@@ -68,11 +82,6 @@ namespace Gravebound.Common.Players
             {
                 SendRegisterKey();
                 _wasSentKey = true;
-
-                // Request full server snapshot so HUD, prison bounds, and ghost states match immediately.
-                ModPacket packet = Mod.GetPacket();
-                packet.Write((byte)PacketType.RequestSyncSnapshot);
-                packet.Send();
             }
             else if (Main.netMode == NetmodeID.SinglePlayer)
             {
@@ -82,6 +91,10 @@ namespace Gravebound.Common.Players
                     isGhost = false;
                     anchorWhoAmI = -1;
                 }
+                // Prison membership belongs to the world that holds this character's vault.
+                var world = GraveboundSystem.Instance;
+                inHellPrison = world != null && world.IsPrisoner(PersistentKey);
+                if (!inHellPrison) world?.TryServerRestoreVaultForPlayer(Player.whoAmI, silentIfEmpty: true);
                 // If solo player logged out while imprisoned, return them to the cell block.
                 if (inHellPrison && GraveboundSystem.Instance?.PrisonGenerated == true)
                 {
@@ -111,7 +124,6 @@ namespace Gravebound.Common.Players
         {
             ModPacket packet = Mod.GetPacket();
             packet.Write((byte)PacketType.RegisterPlayerKey);
-            packet.Write((byte)Player.whoAmI);
             packet.Write(PersistentKey ?? Player.name);
             packet.Send();
         }
@@ -149,7 +161,7 @@ namespace Gravebound.Common.Players
                     Main.editChest = false;
                     Main.editSign = false;
                     SoundEngine.PlaySound(SoundID.Item103 with { Volume = 0.7f, Pitch = -0.35f }, Player.Center);
-                    Main.NewText("You have become a Wandering Spirit. Stay within 15 blocks of your anchor.", new Color(130, 200, 240));
+                    Main.NewText($"You have become a Wandering Spirit. Stay within {ModContent.GetInstance<GraveboundConfig>().GhostTetherRadius / 16f:0.#} blocks of your anchor.", new Color(130, 200, 240));
                 }
             }
             else if (becameAlive)
@@ -184,9 +196,7 @@ namespace Gravebound.Common.Players
                 Player.dead = false;
                 Player.respawnTimer = 0;
 
-                // Prevent reaching or interacting with ANY tile, chest, door, lever, station, or modded object
-                Player.tileRangeX = -1000;
-                Player.tileRangeY = -1000;
+                // tileRangeX/Y are global. Never let a remote spirit disable the local player's reach.
                 Player.blockRange = -1000;
                 Player.pickSpeed = 9999f;
             }
@@ -201,9 +211,14 @@ namespace Gravebound.Common.Players
             }
 
             // Lock movement & actions cleanly during the Hell Portal drag & wake-up cutscene
-            if (Main.netMode != NetmodeID.Server && Player.whoAmI == Main.myPlayer &&
-                PortalCutsceneSystem.Instance?.ShouldLockControls == true)
+            if (Locked)
             {
+                _ghostSmoothVel = Vector2.Zero;
+                Player.controlInv = Player.controlThrow = Player.controlSmart = false;
+                Player.controlQuickHeal = Player.controlQuickMana = false;
+                Player.noItems = true;
+                Player.noFallDmg = true;
+                Player.fallStart = (int)(Player.position.Y / 16f);
                 Player.controlLeft = false;
                 Player.controlRight = false;
                 Player.controlUp = false;
@@ -409,7 +424,7 @@ namespace Gravebound.Common.Players
                 // then swallow mouseRight so no tile/object/NPC can ever react to it.
                 if (Main.netMode != NetmodeID.Server &&
                     Player.whoAmI == Main.myPlayer &&
-                    Main.mouseRight && Main.mouseRightRelease &&
+                    !Locked && Main.mouseRight && Main.mouseRightRelease &&
                     !Main.LocalPlayer.mouseInterface &&
                     _lanternCooldown <= 0)
                 {
@@ -439,7 +454,7 @@ namespace Gravebound.Common.Players
             }
 
             // Living players can freely do everything — only right-clicking directly ON a ghost re-opens the decision popup!
-            if (!isGhost &&
+            if (!isGhost && !Locked &&
                 Main.netMode != NetmodeID.Server &&
                 Player.whoAmI == Main.myPlayer &&
                 Main.mouseRight && Main.mouseRightRelease &&
@@ -475,7 +490,7 @@ namespace Gravebound.Common.Players
 
         public override void ProcessTriggers(TriggersSet triggersSet)
         {
-            if (!isGhost || Player.whoAmI != Main.myPlayer)
+            if (!isGhost || Locked || Player.whoAmI != Main.myPlayer)
                 return;
 
             if (Gravebound.GhostLanternKeybind != null && Gravebound.GhostLanternKeybind.JustPressed && _lanternCooldown <= 0)
@@ -496,7 +511,7 @@ namespace Gravebound.Common.Players
             }
             else if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                GraveboundSystem.Instance?.AddClientLantern(targetWorldPos, Player.whoAmI, 60 * 30);
+                GraveboundSystem.Instance?.ServerHandlePlaceLantern(Player.whoAmI, targetWorldPos);
             }
         }
 
@@ -568,6 +583,8 @@ namespace Gravebound.Common.Players
             }
         }
 
+        public override bool ImmuneTo(PlayerDeathReason damageSource, int cooldownCounter, bool dodgeable) => isGhost || Locked;
+
         public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot) => !isGhost;
         public override bool CanBeHitByProjectile(Projectile proj) => !isGhost;
         public override bool CanHitNPC(NPC target) => !isGhost;
@@ -575,11 +592,11 @@ namespace Gravebound.Common.Players
         public override bool? CanHitNPCWithProj(Projectile proj, NPC target) => isGhost ? false : null;
         public override bool CanHitPvp(Item item, Player target) => !isGhost && !target.GetModPlayer<GraveboundPlayer>().isGhost;
         public override bool CanHitPvpWithProj(Projectile proj, Player target) => !isGhost && !target.GetModPlayer<GraveboundPlayer>().isGhost;
-        public override bool CanUseItem(Item item) => !isGhost;
+        public override bool CanUseItem(Item item) => !isGhost && !Locked;
 
         public override void ModifyDrawInfo(ref PlayerDrawSet drawInfo)
         {
-            if (!isGhost)
+            if (!DrawAsGhost)
                 return;
 
             // Translucent ash-blue Wandering Spirit tint across all player layers
@@ -600,6 +617,17 @@ namespace Gravebound.Common.Players
             drawInfo.colorMount = ApplyGhostTint(drawInfo.colorMount);
         }
 
+        public override void TransformDrawData(ref PlayerDrawSet drawInfo)
+        {
+            if (!CinematicGhost.HasValue || CinematicOpacity >= 1f) return;
+            for (int i = 0; i < drawInfo.DrawDataCache.Count; i++)
+            {
+                DrawData entry = drawInfo.DrawDataCache[i];
+                entry.color *= CinematicOpacity;
+                drawInfo.DrawDataCache[i] = entry;
+            }
+        }
+
         private static Color ApplyGhostTint(Color original)
         {
             float r = MathHelper.Lerp(original.R, 110f, 0.72f);
@@ -610,12 +638,13 @@ namespace Gravebound.Common.Players
 
         public override void DrawEffects(PlayerDrawSet drawInfo, ref float r, ref float g, ref float b, ref float a, ref bool fullBright)
         {
-            if (isGhost)
+            if (CinematicGhost.HasValue) fullBright = true;
+            if (DrawAsGhost)
             {
                 r = 0.45f;
                 g = 0.75f;
                 b = 0.96f;
-                a = 0.44f;
+                a *= CinematicGhost.HasValue ? .85f : .58f;
                 fullBright = true;
             }
         }
@@ -630,7 +659,10 @@ namespace Gravebound.Common.Players
             for (int i = 0; i < p.inventory.Length; i++) p.inventory[i].TurnToAir();
             for (int i = 0; i < p.armor.Length; i++) p.armor[i].TurnToAir();
             for (int i = 0; i < p.dye.Length; i++) p.dye[i].TurnToAir();
+            p.mount?.Dismount(p);
+            p.RemoveAllGrapplingHooks();
             for (int i = 0; i < p.miscEquips.Length; i++) p.miscEquips[i].TurnToAir();
+            for (int i = 0; i < p.miscDyes.Length; i++) p.miscDyes[i].TurnToAir();
 
             // Equip Burlap Prison Rags in armor/vanity slots
             p.armor[0].SetDefaults(ModContent.ItemType<PrisonRagsHood>());
@@ -640,12 +672,22 @@ namespace Gravebound.Common.Players
             // Give starter mining pick so player can mine Brimstone Ore immediately
             p.inventory[0].SetDefaults(ItemID.CopperPickaxe);
 
-            if (Main.netMode == NetmodeID.MultiplayerClient)
+            SyncEquipment(p);
+        }
+
+        private static void SyncEquipment(Player p)
+        {
+            if (Main.netMode != NetmodeID.MultiplayerClient) return;
+            void Sync(Item[] items, int first)
             {
-                NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI);
-                for (int i = 0; i < 3; i++)
-                    NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI, PlayerItemSlotID.Armor0 + i);
+                for (int i = 0; i < items.Length; ++i)
+                    NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI, first + i, items[i].prefix);
             }
+            Sync(p.inventory, PlayerItemSlotID.Inventory0);
+            Sync(p.armor, PlayerItemSlotID.Armor0);
+            Sync(p.dye, PlayerItemSlotID.Dye0);
+            Sync(p.miscEquips, PlayerItemSlotID.Misc0);
+            Sync(p.miscDyes, PlayerItemSlotID.MiscDye0);
         }
 
         /// <summary>
@@ -687,22 +729,22 @@ namespace Gravebound.Common.Players
                             PlaceOrDrop(p, item);
                         break;
 
+                    case 3: // light pet, pet, minecart, mount, grappling hook
+                    case 4: // corresponding dyes
+                        Item[] slots = slotType == 3 ? p.miscEquips : p.miscDyes;
+                        if (slotIndex >= 0 && slotIndex < slots.Length && slots[slotIndex].IsAir)
+                            slots[slotIndex] = item;
+                        else
+                            PlaceOrDrop(p, item);
+                        break;
+
                     default:
                         PlaceOrDrop(p, item);
                         break;
                 }
             }
 
-            if (Main.netMode == NetmodeID.MultiplayerClient)
-            {
-                for (int i = 0; i < p.inventory.Length; i++)
-                    NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI, PlayerItemSlotID.Inventory0 + i);
-                for (int i = 0; i < p.armor.Length; i++)
-                    NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI, PlayerItemSlotID.Armor0 + i);
-                for (int i = 0; i < p.dye.Length; i++)
-                    NetMessage.SendData(MessageID.SyncEquipment, -1, -1, null, p.whoAmI, PlayerItemSlotID.Dye0 + i);
-            }
-
+            SyncEquipment(p);
             SoundEngine.PlaySound(SoundID.Unlock, p.Center);
             Main.NewText("Your confiscated gear has been restored from the Vault!", new Color(255, 215, 110));
         }
