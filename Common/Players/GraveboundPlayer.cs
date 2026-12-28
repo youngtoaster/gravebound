@@ -37,11 +37,16 @@ namespace Gravebound.Common.Players
         private bool Locked => Player.whoAmI == Main.myPlayer && PortalCutsceneSystem.Instance?.ShouldLockControls == true;
         private bool DrawAsGhost => CinematicGhost ?? isGhost;
         internal bool KeyRegistered;
+        internal bool AdminSession, VaultWaiting;
+        internal string BanishKey;
+        internal Vector2? AdminReturn;
 
         public override void PlayerDisconnect()
         {
             GraveboundSystem.Instance?.ForgetPendingTransfer(Player.whoAmI);
-            KeyRegistered = false;
+            KeyRegistered = AdminSession = VaultWaiting = false;
+            BanishKey = null;
+            AdminReturn = null;
             isGhost = inHellPrison = false;
             anchorWhoAmI = -1;
         }

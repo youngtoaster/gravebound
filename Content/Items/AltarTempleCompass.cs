@@ -8,7 +8,7 @@ using Terraria.ModLoader;
 namespace Gravebound.Content.Items
 {
     /// <summary>
-    /// Relic compass crafted at a Work Bench during the "BRING THEM BACK!" quest.
+    /// Relic compass crafted by hand during the "BRING THEM BACK!" quest.
     /// Points a glowing waypoint directly toward the closest Revive Temple Altar.
     /// </summary>
     public class AltarTempleCompass : ModItem
@@ -57,14 +57,6 @@ namespace Gravebound.Content.Items
             {
                 GraveboundSystem.Instance?.NotifyLocalCompassOwned();
             }
-        }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe()
-                .AddRecipeGroup(RecipeGroupID.IronBar, 3)
-                .AddIngredient(ItemID.FallenStar, 1)
-                .Register();
         }
     }
 }

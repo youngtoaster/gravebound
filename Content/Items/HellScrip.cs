@@ -21,12 +21,5 @@ namespace Gravebound.Content.Items
             Item.rare = ItemRarityID.Orange;
             Item.value = Item.sellPrice(silver: 5);
         }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe(1)
-                .AddIngredient<BrimstoneChunk>(3)
-                .Register();
-        }
     }
 }

@@ -46,7 +46,7 @@ namespace Gravebound.Common.Systems
         public Vector2 WorldCenter => new((TileX + 1.5f) * 16f, (TileY + 1.5f) * 16f);
     }
 
-    public class GraveboundSystem : ModSystem
+    public partial class GraveboundSystem : ModSystem
     {
         public static GraveboundSystem Instance { get; private set; }
 
@@ -55,7 +55,7 @@ namespace Gravebound.Common.Systems
         public Vector2 LastGhostPosition = Vector2.Zero;
 
         // Ashen Gaol (Hell Prison) state
-        public const int CurrentPrisonLayoutVersion = 4;
+        public const int CurrentPrisonLayoutVersion = 5;
         public int PrisonLayoutVersion;
         public Rectangle PrisonTileBounds = Rectangle.Empty;
         public bool PrisonGenerated;
@@ -135,11 +135,6 @@ namespace Gravebound.Common.Systems
         private Vector2 _reviveWaypointPos = Vector2.Zero;
         private string _reviveWaypointLabel = string.Empty;
 
-        // Client-side "BRING THEM BACK!" quest state
-        private bool _questActive;
-        private int _questStage; // 1 = Craft Altar Temple Compass at Work Bench, 2 = Follow Compass to Revive Temple
-        private string _questGhostName = string.Empty;
-
         // Client-side ambient district banner fade inside The Ashen Gaol
         private string _lastDistrictName = string.Empty;
         private float _districtBannerTimer;
@@ -207,6 +202,11 @@ namespace Gravebound.Common.Systems
             int startY = groundY - th + 3;
             if (startY < 50) startY = 50;
 
+            if (OccupiedSite(new Rectangle(startX - 1, startY, tw + 2, th + 16)))
+            {
+                Gravebound.BroadcastChat("[Gravebound] The temple site contains stored objects. Use another site or craft a Revive Temple Altar.", Color.Orange);
+                return;
+            }
             RevivalTempleBounds = new Rectangle(startX, startY, tw, th);
 
             // Clear old shape data too, so sloped terrain cannot prevent altar placement.
@@ -307,7 +307,15 @@ namespace Gravebound.Common.Systems
             // Place the animated Revive Temple Altar (3x3) right on top of the central elevated dais!
             int ay = startY + th - 7;
             RevivalTempleAltarPos = new Point(centerX, ay + 1);
-            WorldGen.PlaceObject(centerX, ay + 2, ModContent.TileType<ReviveTempleAltar>(), mute: true);
+            for (int dx = 0; dx < 3; dx++)
+                for (int dy = 0; dy < 3; dy++)
+                {
+                    Tile tile = Main.tile[centerX - 1 + dx, ay + dy];
+                    tile.HasTile = true;
+                    tile.TileType = (ushort)ModContent.TileType<ReviveTempleAltar>();
+                    tile.TileFrameX = (short)(18 * dx);
+                    tile.TileFrameY = (short)(18 * dy);
+                }
 
             RevivalTempleGenerated = true;
             for (int x = startX; x < startX + tw; ++x)
@@ -345,9 +353,7 @@ namespace Gravebound.Common.Systems
             Lanterns.Clear();
             _reviveWaypointActive = false;
             _reviveWaypointLabel = string.Empty;
-            _questActive = false;
-            _questStage = 0;
-            _questGhostName = string.Empty;
+            ResetQuest();
             _lastDistrictName = string.Empty;
             _districtBannerTimer = 0f;
             _wipeFlashAlpha = 0;
@@ -549,19 +555,7 @@ namespace Gravebound.Common.Systems
                 if (_wipeShakeTicks > 0)
                     _wipeShakeTicks--;
 
-                if ((_reviveWaypointActive || _questActive) && Main.LocalPlayer != null && Main.LocalPlayer.active)
-                {
-                    if (_questActive && GetGhostPlayers().Count == 0)
-                    {
-                        _reviveWaypointActive = false;
-                        _questActive = false;
-                        _questStage = 0;
-                    }
-                    else if (_questStage != 1 && Vector2.Distance(Main.LocalPlayer.Center, _reviveWaypointPos) <= 128f)
-                    {
-                        _reviveWaypointActive = false;
-                    }
-                }
+                TickQuest();
 
                 // Living Hell Citadel atmosphere: drifting embers & ash motes + district transition banner
                 if (PrisonGenerated && PrisonTileBounds != Rectangle.Empty && Main.LocalPlayer != null && Main.LocalPlayer.active)
@@ -700,8 +694,8 @@ namespace Gravebound.Common.Systems
             // Detect prisoners sneaking into the restricted Black Chapel Sanctum (far-east cathedral)
             if (PrisonGenerated && !PrisonEscapeAlerted && PrisonTileBounds != Rectangle.Empty)
             {
-                int restrictX = PrisonTileBounds.X + 178;
-                int restrictY = PrisonTileBounds.Y + 42;
+                int restrictX = PrisonTileBounds.X + (Crown ? 166 : 178);
+                int restrictY = PrisonTileBounds.Y + (Crown ? 45 : 42);
                 for (int i = 0; i < Main.maxPlayers; i++)
                 {
                     Player p = Main.player[i];
@@ -920,61 +914,27 @@ namespace Gravebound.Common.Systems
             var ghostMp = ghost.GetModPlayer<GraveboundPlayer>();
             if (!ghostMp.isGhost || InTransit(ghostWhoAmI)) return;
 
-            if (sendToHell)
+            var helper = anchor.GetModPlayer<GraveboundPlayer>();
+            if (anchor.dead || helper.isGhost || helper.inHellPrison || anchorWhoAmI == ghostWhoAmI) return;
+            helper.BanishKey = sendToHell ? ghostMp.PersistentKey : null;
+            string hint = sendToHell
+                ? $"Craft a Pentagram Seal ({RecipeBook.For<HellfirePentagramTome>().Summary}) or Portal of Damnation. See /gb_recipes."
+                : $"Craft the Altar Temple Compass by hand ({RecipeBook.For<AltarTempleCompass>().Summary}). See /gb_recipes.";
+            Gravebound.SendChatToPlayer(anchorWhoAmI, $"[Gravebound] {ghost.name} • {hint}", Color.Gold);
+            if (Main.netMode == NetmodeID.Server)
             {
-                // Do NOT banish instantly — require crafting a one-time-use banishment spellbook!
-                Gravebound.BroadcastChat(
-                    $"[Gravebound] {anchor.name} condemned {ghost.name} to Hell! Craft a Pentagram Seal or Portal of Damnation to banish them.",
-                    new Color(255, 118, 62));
-
-                Gravebound.SendChatToPlayer(anchorWhoAmI,
-                    "[Gravebound] One-time-use Banish Spells: Pentagram Seal (6 Stone, 4 Torches, 1 Fallen Star) OR Portal of Damnation (6 Stone, 4 Ash, 2 Fallen Stars).",
-                    new Color(255, 198, 120));
-                Gravebound.SendChatToPlayer(anchorWhoAmI,
-                    "[Gravebound] Tip: Right-click the ghost anytime to change your mind.",
-                    new Color(180, 200, 224));
+                var packet = Mod.GetPacket();
+                packet.Write((byte)PacketType.StartObjective);
+                packet.Write((byte)ghostWhoAmI);
+                packet.Write(sendToHell);
+                packet.Send(anchorWhoAmI);
             }
-            else
-            {
-                // Offer the nearest work bench as an optional crafting landmark.
-                Vector2 wbPos = FindNearestStation(anchor.Center, TileID.WorkBenches, out bool foundWb);
-                string label = foundWb ? "Work Bench (Craft Compass)" : "Craft Compass Anywhere";
-
-                Gravebound.BroadcastChat(
-                    $"[Gravebound] {anchor.name} accepted the quest BRING THEM BACK! for {ghost.name}.",
-                    new Color(145, 225, 255));
-
-                Gravebound.SendChatToPlayer(anchorWhoAmI,
-                    "[Gravebound] QUEST: BRING THEM BACK! — Craft the Altar Temple Compass anywhere (3 Iron/Lead Bars + 1 Fallen Star).",
-                    new Color(255, 224, 130));
-
-                if (Main.netMode == NetmodeID.Server)
-                {
-                    ModPacket wp = Mod.GetPacket();
-                    wp.Write((byte)PacketType.SetReviveWaypoint);
-                    wp.Write(true);
-                    wp.WriteVector2(wbPos);
-                    wp.Write(label);
-                    wp.Send(anchorWhoAmI);
-                }
-                else
-                {
-                    StartLocalSaveQuest(ghost.name);
-                    SetLocalReviveWaypoint(true, wbPos, label);
-                }
-            }
-        }
-
-        public void StartLocalSaveQuest(string ghostName)
-        {
-            _questActive = true;
-            _questStage = 1;
-            _questGhostName = ghostName ?? "your ally";
+            else StartObjective(ghostWhoAmI, sendToHell);
         }
 
         public void NotifyLocalCompassOwned()
         {
-            if (!_questActive || _questStage >= 2) return;
+            if (!_questActive || _questStage != 1) return;
             _questStage = 2;
 
             if (Main.netMode == NetmodeID.MultiplayerClient)
@@ -994,7 +954,7 @@ namespace Gravebound.Common.Systems
             if (whoAmI < 0 || whoAmI >= Main.maxPlayers || !Main.player[whoAmI].active) return;
             Player p = Main.player[whoAmI];
             Vector2 targetPos = FindNearestStation(p.Center, ModContent.TileType<ReviveTempleAltar>(), out bool foundAltar);
-            string label = foundAltar ? "Revival Temple Altar" : "Craft Revive Altar (Spawn)";
+            string label = "Revival Temple Altar";
 
             if (foundAltar)
             {
@@ -1005,7 +965,7 @@ namespace Gravebound.Common.Systems
             else
             {
                 Gravebound.SendChatToPlayer(whoAmI,
-                    "[Gravebound] No Revival Temple Altar exists yet! Craft one anywhere (20 Stone, 4 Torches, 3 Fallen Stars), or use a Soul Tether Bell / Lazarus Incense.",
+                    $"[Gravebound] No altar found. Craft one ({RecipeBook.For<ReviveTempleAltarItem>().Summary}), or use a bell or incense.",
                     new Color(255, 218, 128));
             }
 
@@ -1013,14 +973,14 @@ namespace Gravebound.Common.Systems
             {
                 ModPacket wp = Mod.GetPacket();
                 wp.Write((byte)PacketType.SetReviveWaypoint);
-                wp.Write(true);
+                wp.Write(foundAltar);
                 wp.WriteVector2(targetPos);
                 wp.Write(label);
                 wp.Send(whoAmI);
             }
             else
             {
-                SetLocalReviveWaypoint(true, targetPos, label);
+                SetLocalReviveWaypoint(foundAltar, targetPos, label);
             }
         }
 
@@ -1065,10 +1025,12 @@ namespace Gravebound.Common.Systems
             ghosts.Sort((a, b) => Vector2.DistanceSquared(a.Center, caster.Center).CompareTo(Vector2.DistanceSquared(b.Center, caster.Center)));
             if (type == ModContent.ItemType<AbyssalPortalTome>() || type == ModContent.ItemType<HellfirePentagramTome>())
             {
-                Player target = ghosts.Find(g => g.GetModPlayer<GraveboundPlayer>().anchorWhoAmI == index) ?? ghosts[0];
+                Player target = ghosts.Find(g => g.GetModPlayer<GraveboundPlayer>().PersistentKey == mp.BanishKey)
+                    ?? ghosts.Find(g => g.GetModPlayer<GraveboundPlayer>().anchorWhoAmI == index) ?? ghosts[0];
                 var mode = type == ModContent.ItemType<AbyssalPortalTome>() ? CutsceneMode.PortalDrag : CutsceneMode.PentagramBeam;
                 ServerBeginPortalAbduction(new List<int> { target.whoAmI }, false, mode);
                 if (!InTransit(target.whoAmI)) return;
+                mp.BanishKey = null;
             }
             else
             {
@@ -1130,18 +1092,8 @@ namespace Gravebound.Common.Systems
             _reviveWaypointPos = worldPos;
             _reviveWaypointLabel = label ?? "Revive Altar";
 
-            // Sync local quest card automatically when server sends a Work Bench or Revival Temple waypoint
-            if (active && label != null && (label.Contains("Work Bench") || label == "Craft Compass Anywhere"))
-            {
-                if (label == "Craft Compass Anywhere") _reviveWaypointActive = false;
-                _questActive = true;
-                _questStage = 1;
-            }
-            else if (active && label != null && label.Contains("Revival") && GetGhostPlayers().Count > 0)
-            {
-                _questActive = true;
-                _questStage = 2;
-            }
+            if (_questActive && _questStage != 3)
+                _questStage = active ? 2 : 4;
         }
 
         private void SendAnchorDecisionPopup(int anchorWhoAmI, int ghostWhoAmI, string ghostName)
@@ -1192,9 +1144,19 @@ namespace Gravebound.Common.Systems
                 return;
             Player starter = Main.player[whoAmI];
             var starterMp = starter.GetModPlayer<GraveboundPlayer>();
-            if (starter.dead || starterMp.isGhost || !ValidAltar(tileX, tileY, isBlackChapel) ||
-                isBlackChapel && (!starterMp.inHellPrison || !PrisonTileBounds.Contains(tileX, tileY)))
+            if (starter.dead || starterMp.isGhost || !ValidAltar(tileX, tileY, isBlackChapel))
                 return;
+            if (isBlackChapel)
+            {
+                bool inside = PrisonTileBounds.Contains(tileX, tileY);
+                bool escape = inside && starterMp.inHellPrison;
+                bool rescue = !inside && !starterMp.inHellPrison && HasPrisoners && WardenDefeated;
+                if (!escape && !rescue)
+                {
+                    Gravebound.SendChatToPlayer(whoAmI, "[Gravebound] Only prisoners can chant inside. Outside, rescue trapped allies after the Warden falls.", Color.Gold);
+                    return;
+                }
+            }
 
             var cfg = ModContent.GetInstance<GraveboundConfig>();
             Vector2 altarCenter = new((tileX + 1.5f) * 16f, (tileY + 1.5f) * 16f);
@@ -1464,7 +1426,7 @@ namespace Gravebound.Common.Systems
         /// </summary>
         public void ServerBeginPortalAbduction(List<int> victimIds, bool isFullWipe, CutsceneMode mode = CutsceneMode.PortalDrag)
         {
-            EnsureAshenGaolBuilt();
+            if (!EnsureAshenGaolBuilt()) return;
             BroadcastPrisonBounds();
 
             var cutsceneList = new List<(byte whoAmI, string name)>();
@@ -1492,7 +1454,7 @@ namespace Gravebound.Common.Systems
             if (isFullWipe)
             {
                 if (WardenDefeated && !NPC.AnyNPCs(ModContent.NPCType<WardenOfThePit>()))
-                    ServerSpawnWardenAdmin(new Vector2((PrisonTileBounds.X + 185) * 16f, (PrisonTileBounds.Y + 62) * 16f));
+                    ServerSpawnWardenAdmin(Crown ? FloorPosition(GaolPlan.Pit - 5, GaolPlan.Depths) : FloorPosition(185, 62));
                 ServerWipeActive = true;
                 WardenDefeated = PrisonEscapeAlerted = CurrentRitual.Active = false;
                 LastGhostPlayerWhoAmI = -1;
@@ -1541,7 +1503,7 @@ namespace Gravebound.Common.Systems
             Player p = Main.player[whoAmI];
             var mp = p.GetModPlayer<GraveboundPlayer>();
             if (mp.inHellPrison || p.dead || InTransit(whoAmI) || (Main.netMode == NetmodeID.Server && !mp.KeyRegistered)) return;
-            EnsureAshenGaolBuilt();
+            if (!EnsureAshenGaolBuilt()) return;
             BroadcastPrisonBounds();
             string vaultKey = string.IsNullOrEmpty(mp.PersistentKey) ? p.name : mp.PersistentKey;
 
@@ -1628,7 +1590,7 @@ namespace Gravebound.Common.Systems
         /// </summary>
         public void ServerPrisonWipeReset()
         {
-            EnsureAshenGaolBuilt();
+            if (!EnsureAshenGaolBuilt()) return;
             PrisonEscapeAlerted = false;
             CurrentRitual.Active = false;
             LastGhostPlayerWhoAmI = -1;
@@ -1660,462 +1622,9 @@ namespace Gravebound.Common.Systems
                 new Color(255, 115, 62));
         }
 
-        public void RebuildAshenGaolAdmin()
+        private string GetPrisonDistrictName(int rx, int ry)
         {
-            PrisonGenerated = false;
-            PrisonLayoutVersion = 0;
-            WardenDefeated = false;
-            PrisonEscapeAlerted = false;
-            EnsureAshenGaolBuilt();
-            BroadcastPrisonBounds();
-            BroadcastSystemState();
-            Vector2 cellSpawn = GetPrisonSpawnWorldPos();
-            for (int i = 0; i < Main.maxPlayers; i++)
-            {
-                if (!Main.player[i].active) continue;
-                if (Main.player[i].GetModPlayer<GraveboundPlayer>().inHellPrison)
-                {
-                    BroadcastTeleport(i, cellSpawn + new Vector2(Main.rand.NextFloat(-36f, 36f), 0f));
-                }
-            }
-            Gravebound.BroadcastChat("[Gravebound] The Ashen Gaol citadel has been rebuilt (v4).", new Color(255, 155, 85));
-        }
-
-        public Vector2 GetPrisonSpawnWorldPos()
-        {
-            if (PrisonTileBounds == Rectangle.Empty)
-                return new Vector2(Main.maxTilesX / 2f * 16f, (Main.maxTilesY - 125) * 16f);
-            // West Entry Cell Block A courtyard (plenty of headroom)
-            return new Vector2((PrisonTileBounds.X + 12) * 16f, (PrisonTileBounds.Y + 18) * 16f);
-        }
-
-        public void EnsureAshenGaolBuilt()
-        {
-            if (PrisonGenerated && PrisonTileBounds != Rectangle.Empty && PrisonLayoutVersion >= CurrentPrisonLayoutVersion)
-            {
-                EnsurePrisonResidents();
-                return;
-            }
-
-            // =========================================================================
-            //  THE ASHEN GAOL CITADEL (v4) — 220 x 72 Overhauled Hell City Prison
-            //  Rich multi-material architecture, prison furniture, crafting hub,
-            //  minecart quarry tracks, Market safe zone, sewer contraband stash,
-            //  gilded Vault Keep, and Gothic Black Chapel Cathedral!
-            //  Every corridor >= 6 tiles tall; every vertical shaft has 4-tile platforms.
-            // =========================================================================
-            int w = 220;
-            int h = 72;
-            int startX = Math.Clamp(Main.maxTilesX / 2 - w / 2, 80, Main.maxTilesX - w - 80);
-            int startY = Math.Clamp(Main.maxTilesY - 190, Main.maxTilesY - 280, Main.maxTilesY - 115);
-
-            PrisonTileBounds = new Rectangle(startX, startY, w, h);
-
-            void SolidBox(int rx, int ry, int rw, int rh, ushort tileType = TileID.ObsidianBrick)
-            {
-                for (int x = startX + rx; x < startX + rx + rw; x++)
-                    for (int y = startY + ry; y < startY + ry + rh; y++)
-                    {
-                        Tile t = Framing.GetTileSafely(x, y);
-                        t.HasTile = true;
-                        t.TileType = tileType;
-                    }
-            }
-
-            void FloorStrip(int rx, int ry, int rw, ushort tileType)
-            {
-                for (int x = startX + rx; x < startX + rx + rw; x++)
-                {
-                    Tile t = Framing.GetTileSafely(x, startY + ry);
-                    t.HasTile = true;
-                    t.TileType = tileType;
-                }
-            }
-
-            void Carve(int rx, int ry, int rw, int rh, ushort wallType = WallID.ObsidianBrickUnsafe)
-            {
-                for (int x = startX + rx; x < startX + rx + rw; x++)
-                    for (int y = startY + ry; y < startY + ry + rh; y++)
-                    {
-                        Tile t = Framing.GetTileSafely(x, y);
-                        t.HasTile = false;
-                        t.WallType = wallType;
-                    }
-            }
-
-            void WallPatch(int rx, int ry, int rw, int rh, ushort wallType)
-            {
-                for (int x = startX + rx; x < startX + rx + rw; x++)
-                    for (int y = startY + ry; y < startY + ry + rh; y++)
-                        Framing.GetTileSafely(x, y).WallType = wallType;
-            }
-
-            void Plat(int rx, int ry, int rw)
-            {
-                for (int x = startX + rx; x < startX + rx + rw; x++)
-                {
-                    Tile t = Framing.GetTileSafely(x, startY + ry);
-                    t.HasTile = true;
-                    t.TileType = TileID.Platforms;
-                    t.TileFrameY = 13 * 18; // obsidian platform
-                }
-            }
-
-            void Bars(int rx, int ry, int rh)
-            {
-                for (int y = startY + ry; y < startY + ry + rh; y++)
-                {
-                    Tile t = Framing.GetTileSafely(startX + rx, y);
-                    t.HasTile = false;
-                    t.WallType = WallID.IronFence;
-                }
-            }
-
-            void HangChain(int rx, int topY, int length)
-            {
-                for (int y = startY + topY; y < startY + topY + length; y++)
-                {
-                    Tile t = Framing.GetTileSafely(startX + rx, y);
-                    if (!t.HasTile)
-                    {
-                        t.HasTile = true;
-                        t.TileType = TileID.Chain;
-                    }
-                }
-            }
-
-            void Shaft(int rx, int topY, int rw, int botY)
-            {
-                Carve(rx, topY, rw, botY - topY);
-                for (int py = topY + 4; py < botY; py += 4)
-                    Plat(rx, py, rw);
-            }
-
-            void PlaceTorch(int rx, int ry, int style = 6)
-            {
-                WorldGen.PlaceTile(startX + rx, startY + ry, TileID.Torches, mute: true, forced: true, style: style);
-            }
-
-            void PlaceFurniture(int rx, int ry, int tileId, int style = 0)
-            {
-                WorldGen.PlaceObject(startX + rx, startY + ry, tileId, mute: true, style: style);
-            }
-
-            // Base solid citadel mass (alternating subtle Hellstone/Obsidian foundation)
-            for (int x = startX; x < startX + w; x++)
-                for (int y = startY; y < startY + h; y++)
-                {
-                    Tile t = Framing.GetTileSafely(x, y);
-                    t.ClearEverything();
-                    t.HasTile = true;
-                    t.TileType = ((x + y) % 13 == 0) ? TileID.HellstoneBrick : TileID.ObsidianBrick;
-                    t.WallType = WallID.ObsidianBrickUnsafe;
-                }
-
-            // =========================================================
-            // DISTRICT 1: CELL BLOCK A & INTAKE YARD (West Upper)
-            // =========================================================
-            Carve(4, 4, 40, 19, WallID.ObsidianBrickUnsafe);
-            WallPatch(6, 5, 36, 17, WallID.GrayBrick); // Grimy cell stone contrast
-            Bars(16, 4, 19);
-            Bars(28, 4, 19);
-            Bars(40, 4, 19);
-            Plat(4, 12, 40);
-            FloorStrip(4, 23, 40, TileID.IronBrick); // Heavy riveted intake floor
-            // Cell hanging chains & convict props
-            HangChain(10, 4, 4);
-            HangChain(22, 4, 5);
-            HangChain(34, 4, 4);
-            PlaceFurniture(19, 22, TileID.Tables);
-            PlaceFurniture(22, 22, TileID.Chairs);
-            PlaceFurniture(31, 22, TileID.Beds, style: 0);
-            PlaceFurniture(35, 11, TileID.Beds, style: 0);
-            PlaceFurniture(12, 11, TileID.WorkBenches);
-            PlaceFurniture(25, 11, TileID.Candelabras);
-
-            // Stairwell Shaft West: Cell Block -> Quarry & Lower Street
-            Shaft(6, 22, 8, 46);
-            HangChain(5, 22, 20);
-
-            // =========================================================
-            // DISTRICT 2: BRIMSTONE QUARRY & FOUNDRY (West Lower)
-            // =========================================================
-            Carve(4, 44, 54, 23, WallID.CaveWall);
-            WallPatch(8, 46, 46, 14, WallID.ObsidianBrickUnsafe);
-            Plat(12, 54, 42);
-            // Iron scaffolding trim & mining cart track across the foundry deck!
-            for (int mx = 24; mx <= 42; mx++)
-            {
-                Tile mt = Framing.GetTileSafely(startX + mx, startY + 53);
-                if (!mt.HasTile)
-                {
-                    WorldGen.PlaceTile(startX + mx, startY + 53, TileID.MinecartTrack, mute: true, forced: true);
-                }
-            }
-            // Leave solid work bays on either side of the rails.
-            Carve(14, 50, 10, 4);
-            Carve(43, 50, 5, 4);
-            FloorStrip(14, 54, 10, TileID.IronBrick);
-            FloorStrip(43, 54, 5, TileID.IronBrick);
-            PlaceFurniture(16, 53, TileID.Hellforge);
-            PlaceFurniture(21, 53, TileID.Anvils);
-            PlaceFurniture(44, 53, TileID.WorkBenches);
-            // Hanging hoist chains above ore pits
-            HangChain(20, 44, 5);
-            HangChain(36, 44, 7);
-            HangChain(48, 44, 6);
-            // Rich regenerating Brimstone Ore veins along floor + Hellstone trim
-            for (int x = startX + 8; x <= startX + 52; x++)
-                for (int y = startY + 63; y < startY + 67; y++)
-                {
-                    Tile t = Framing.GetTileSafely(x, y);
-                    t.HasTile = true;
-                    t.TileType = (ushort)ModContent.TileType<BrimstoneOre>();
-                }
-            for (int x = startX + 24; x <= startX + 34; x++)
-                for (int y = startY + 56; y <= startY + 58; y++)
-                {
-                    Tile t = Framing.GetTileSafely(x, y);
-                    t.HasTile = true;
-                    t.TileType = (ushort)ModContent.TileType<BrimstoneOre>();
-                }
-
-            // Main Upper Gate Corridor: Cell Block -> Barracks Street (9 tiles tall!)
-            Carve(43, 14, 29, 9, WallID.HellstoneBrickUnsafe);
-            FloorStrip(43, 23, 29, TileID.HellstoneBrick);
-            WallPatch(46, 15, 22, 6, WallID.IronFence); // Viewing grate into hell!
-
-            // =========================================================
-            // DISTRICT 3: ASHEN MARKET PLAZA (Lower-Center Safe Hub)
-            // =========================================================
-            Carve(56, 36, 62, 20, WallID.ObsidianBrickUnsafe);
-            WallPatch(62, 38, 50, 16, WallID.RedBrick); // Warm market brick facade
-            Plat(60, 46, 54);
-            // Checkered Obsidian / Hellstone Plaza floor
-            for (int rx = 56; rx < 118; rx++)
-            {
-                Tile ft = Framing.GetTileSafely(startX + rx, startY + 56);
-                ft.HasTile = true;
-                ft.TileType = (rx % 2 == 0) ? TileID.HellstoneBrick : TileID.ObsidianBrick;
-            }
-            // Wide arched tunnel Quarry -> Market Plaza
-            Carve(56, 44, 8, 12, WallID.HellstoneBrickUnsafe);
-            // Market Safe-Zone Hub Props: Campfire, Heart Lantern, Awning, Crafting, Benches!
-            PlaceFurniture(80, 55, TileID.Campfire);
-            PlaceFurniture(92, 55, TileID.WorkBenches);
-            PlaceFurniture(96, 55, TileID.Anvils);
-            PlaceFurniture(101, 55, TileID.Hellforge);
-            PlaceFurniture(70, 45, TileID.Tables);
-            PlaceFurniture(74, 45, TileID.Chairs);
-            PlaceFurniture(104, 45, TileID.Bookcases);
-            HangChain(84, 36, 5);
-            HangChain(98, 36, 5);
-            PlaceFurniture(84, 41, TileID.HangingLanterns, style: 9); // Heart Lantern safe-zone regen aura!
-            PlaceFurniture(66, 36, TileID.Banners, style: 0);
-            PlaceFurniture(108, 36, TileID.Banners, style: 0);
-
-            // =========================================================
-            // DISTRICT 4: GUARD BARRACKS & IRON ALLEYWAYS (Center 3-Tier City)
-            // =========================================================
-            Carve(66, 4, 82, 28, WallID.ObsidianBrickUnsafe);
-            WallPatch(70, 6, 74, 24, WallID.IronBrick);
-            Plat(66, 13, 82);
-            Plat(66, 22, 82);
-            FloorStrip(66, 32, 82, TileID.IronBrick);
-            // Iron room dividers (tall open doorways >= 6 tiles high!)
-            SolidBox(84, 4, 2, 6, TileID.IronBrick);
-            SolidBox(112, 4, 2, 6, TileID.IronBrick);
-            SolidBox(98, 14, 2, 4, TileID.IronBrick);
-            SolidBox(128, 14, 2, 4, TileID.IronBrick);
-            Bars(76, 4, 9);
-            Bars(104, 4, 9);
-            Bars(134, 4, 9);
-            // Barracks props & iron-grate hell windows
-            WallPatch(88, 15, 6, 5, WallID.IronFence);
-            WallPatch(116, 15, 6, 5, WallID.IronFence);
-            PlaceFurniture(70, 21, TileID.Tables);
-            PlaceFurniture(92, 21, TileID.Bookcases);
-            PlaceFurniture(122, 21, TileID.Beds, style: 0);
-            PlaceFurniture(138, 21, TileID.Candelabras);
-            PlaceFurniture(82, 12, TileID.Statues, style: 2); // Armor statue
-            PlaceFurniture(110, 12, TileID.Statues, style: 2);
-            HangChain(95, 4, 6);
-            HangChain(125, 4, 6);
-
-            // Vertical Avenue Shafts Barracks <-> Market Plaza
-            Shaft(74, 30, 8, 38);
-            Shaft(106, 30, 8, 38);
-
-            // =========================================================
-            // DISTRICT 5: THE UNDERCROFT SEWERS (Deep Secret Tunnel)
-            // =========================================================
-            Carve(56, 59, 128, 8, WallID.MudstoneBrick);
-            FloorStrip(56, 67, 128, TileID.Mudstone);
-            Shaft(88, 54, 8, 66);
-            // Hanging mossy/iron sewer chains
-            for (int sx = 66; sx <= 174; sx += 16) HangChain(sx, 59, 3);
-            // Secret decoy alcove ABOVE the sewers — holds a hidden contraband stash!
-            Carve(132, 44, 24, 9, WallID.MudstoneBrick);
-            Shaft(140, 52, 8, 66);
-            PlaceFurniture(150, 52, TileID.Tables);
-            PlaceFurniture(136, 52, TileID.Candelabras);
-
-            // East City Bridge Corridor: Barracks -> Confiscation Vault Keep
-            Carve(146, 14, 20, 9, WallID.HellstoneBrickUnsafe);
-            FloorStrip(146, 23, 20, TileID.GoldBrick);
-            WallPatch(150, 15, 12, 6, WallID.IronFence);
-
-            // =========================================================
-            // DISTRICT 6: CONFISCATION VAULT KEEP (Gilded Treasury Tower)
-            // =========================================================
-            Carve(164, 4, 50, 22, WallID.ObsidianBrickUnsafe);
-            WallPatch(170, 6, 38, 18, WallID.GoldBrick); // Gilded vault hall contrast!
-            Plat(164, 15, 50);
-            FloorStrip(164, 26, 50, TileID.GoldBrick);
-            Bars(172, 4, 11);
-            Bars(206, 4, 11);
-            PlaceFurniture(182, 25, TileID.Statues, style: 0); // Flanking treasury statues
-            PlaceFurniture(198, 25, TileID.Statues, style: 0);
-            PlaceFurniture(178, 14, TileID.Candelabras);
-            PlaceFurniture(202, 14, TileID.Candelabras);
-            HangChain(190, 4, 6);
-            PlaceFurniture(174, 4, TileID.Banners, style: 0);
-            PlaceFurniture(204, 4, TileID.Banners, style: 0);
-
-            // Grand Hidden East Drop Shaft: Vault Keep -> Black Chapel Cathedral
-            Shaft(192, 25, 8, 54);
-
-            // =========================================================
-            // DISTRICT 7: THE BLACK CHAPEL CATHEDRAL (Gothic Hell Sanctum)
-            // =========================================================
-            Carve(176, 42, 40, 25, WallID.ObsidianBrickUnsafe);
-            // Tall vaulted crimson/amber Hellstone cathedral trim
-            WallPatch(180, 44, 32, 21, WallID.HellstoneBrickUnsafe);
-            // Cathedral glowing iron-grate lancet windows
-            WallPatch(186, 45, 4, 10, WallID.IronFence);
-            WallPatch(202, 45, 4, 10, WallID.IronFence);
-            WallPatch(194, 45, 4, 8, WallID.IronFence);
-            // Crimson Hellstone carpet aisle across the cathedral floor
-            FloorStrip(176, 67, 40, TileID.HellstoneBrick);
-            Plat(178, 54, 36);
-            // Elevated altar dais on far east
-            SolidBox(198, 66, 12, 1, TileID.GoldBrick);
-            // Ribbed cathedral columns (never blocking floor!)
-            SolidBox(184, 42, 2, 6, TileID.IronBrick);
-            SolidBox(206, 42, 2, 6, TileID.IronBrick);
-            HangChain(188, 42, 9);
-            HangChain(204, 42, 9);
-            PlaceFurniture(196, 66, TileID.Candelabras);
-            PlaceFurniture(210, 66, TileID.Candelabras);
-            PlaceFurniture(182, 66, TileID.Statues, style: 2);
-            PlaceFurniture(212, 66, TileID.Statues, style: 2);
-
-            // Guaranteed 3-tile solid unbreakable outer perimeter
-            SolidBox(0, 0, w, 3);
-            SolidBox(0, h - 3, w, 3);
-            SolidBox(0, 0, 3, h);
-            SolidBox(w - 3, 0, 3, h);
-
-            // Atmospheric District Lighting (Demon Torch=6, Red=5, Orange=3)
-            int[][] torches =
-            {
-                // Cell Block A
-                new[] { 8, 18, 6 }, new[] { 20, 18, 6 }, new[] { 32, 18, 6 }, new[] { 40, 10, 6 },
-                // Quarry
-                new[] { 12, 50, 3 }, new[] { 26, 50, 3 }, new[] { 42, 50, 3 }, new[] { 18, 60, 5 }, new[] { 46, 60, 5 },
-                // Market Plaza (warm inviting hub!)
-                new[] { 64, 52, 3 }, new[] { 78, 52, 3 }, new[] { 94, 52, 3 }, new[] { 108, 52, 3 }, new[] { 76, 42, 6 }, new[] { 102, 42, 6 },
-                // Guard Barracks
-                new[] { 72, 18, 5 }, new[] { 92, 18, 5 }, new[] { 114, 18, 5 }, new[] { 136, 18, 5 },
-                new[] { 80, 9, 6 }, new[] { 120, 9, 6 },
-                // Dim eerie Sewer flickers
-                new[] { 70, 63, 1 }, new[] { 116, 63, 1 }, new[] { 160, 63, 1 },
-                // Confiscation Vault Keep
-                new[] { 170, 20, 6 }, new[] { 186, 20, 3 }, new[] { 202, 20, 3 }, new[] { 186, 10, 6 },
-                // Dramatic crimson cathedral glow
-                new[] { 182, 58, 5 }, new[] { 196, 58, 5 }, new[] { 210, 58, 5 }
-            };
-            foreach (int[] tc in torches)
-                PlaceTorch(tc[0], tc[1], tc[2]);
-
-            // Place ConfiscationVaultChest (2x2) inside gilded Vault Keep
-            int vx = startX + 190;
-            int vy = startY + 24;
-            VaultChestTilePos = new Point(vx, vy);
-            WorldGen.PlaceObject(vx, vy + 1, ModContent.TileType<ConfiscationVaultChest>(), mute: true);
-
-            // Place BlackChapelAltar (3x3) on elevated gold-trimmed cathedral dais
-            int cx = startX + 202;
-            int cy = startY + 63;
-            BlackChapelTilePos = new Point(cx, cy);
-            WorldGen.PlaceObject(cx + 1, cy + 2, ModContent.TileType<BlackChapelAltar>(), mute: true);
-
-            // Reward explorers who discover the hidden upper-sewer alcove with a secret contraband stash!
-            if (Main.netMode != NetmodeID.MultiplayerClient)
-            {
-                Vector2 stashPos = new((startX + 148) * 16f, (startY + 50) * 16f);
-                Item.NewItem(WorldGen.GetItemSource_FromTileBreak(startX + 148, startY + 50), stashPos, ModContent.ItemType<HellScrip>(), 5);
-                Item.NewItem(WorldGen.GetItemSource_FromTileBreak(startX + 148, startY + 50), stashPos, ModContent.ItemType<BrimstoneInfusion>(), 2);
-                Item.NewItem(WorldGen.GetItemSource_FromTileBreak(startX + 148, startY + 50), stashPos, ItemID.HealingPotion, 3);
-            }
-
-            PrisonGenerated = true;
-            PrisonLayoutVersion = CurrentPrisonLayoutVersion;
-
-            for (int x = startX; x < startX + w; ++x)
-                for (int y = startY; y < startY + h; ++y)
-                    if (Main.tile[x, y].HasTile && !Main.tileFrameImportant[Main.tile[x, y].TileType])
-                        WorldGen.TileFrame(x, y);
-
-            if (Main.netMode == NetmodeID.Server)
-                for (int x = 0; x < w; x += 40)
-                    for (int y = 0; y < h; y += 40)
-                        NetMessage.SendTileSquare(-1, startX + x, startY + y, Math.Min(40, w - x), Math.Min(40, h - y));
-
-            EnsurePrisonResidents();
-        }
-
-        private void EnsurePrisonResidents()
-        {
-            int startX = PrisonTileBounds.X;
-            int startY = PrisonTileBounds.Y;
-            // Spawn Demon Warden merchant inside Ashen Market Plaza safe hub!
-            Vector2 wardenNpcPos = new((startX + 86) * 16f, (startY + 54) * 16f);
-            if (!NPC.AnyNPCs(ModContent.NPCType<DemonWardenNPC>()))
-            {
-                int dw = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)wardenNpcPos.X, (int)wardenNpcPos.Y, ModContent.NPCType<DemonWardenNPC>());
-                if (dw >= 0 && dw < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, dw);
-            }
-
-            // Spawn 6 patrolling Iron Imp Guards across city streets, barracks, and vault keep
-            int[][] guards =
-            {
-                new[] { 54, 19 },
-                new[] { 86, 28 },
-                new[] { 122, 28 },
-                new[] { 100, 10 },
-                new[] { 174, 21 },
-                new[] { 150, 63 }
-            };
-            if (!NPC.AnyNPCs(ModContent.NPCType<IronImpGuard>()))
-            {
-                foreach (int[] gc in guards)
-                {
-                    Vector2 gpos = new((startX + gc[0]) * 16f, (startY + gc[1]) * 16f);
-                    int gi = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)gpos.X, (int)gpos.Y, ModContent.NPCType<IronImpGuard>());
-                    if (gi >= 0 && gi < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, gi);
-                }
-            }
-
-            // Spawn the Warden of the Pit guarding The Black Chapel Cathedral!
-            if (WardenDefeated || NPC.AnyNPCs(ModContent.NPCType<WardenOfThePit>())) return;
-            Vector2 bossPos = new((startX + 190) * 16f, (startY + 62) * 16f);
-            int wb = NPC.NewNPC(NPC.GetSource_NaturalSpawn(), (int)bossPos.X, (int)bossPos.Y, ModContent.NPCType<WardenOfThePit>());
-            if (wb >= 0 && wb < Main.maxNPCs) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, wb);
-        }
-
-        private static string GetPrisonDistrictName(int rx, int ry)
-        {
+            if (Crown) return GaolPlan.District(rx, ry);
             if (rx < 44 && ry < 26) return "CELL BLOCK A";
             if (rx < 58 && ry >= 44) return "BRIMSTONE QUARRY";
             if (rx >= 56 && rx < 118 && ry >= 34 && ry < 58) return "ASHEN MARKET PLAZA";
@@ -2132,7 +1641,8 @@ namespace Gravebound.Common.Systems
             int startY = PrisonTileBounds.Y;
 
             bool anyChanged = false;
-            for (int x = startX + 8; x <= startX + 52; x++)
+            int left = Crown ? GaolPlan.VeinLeft : 8, right = Crown ? GaolPlan.VeinRight : 52;
+            for (int x = startX + left; x <= startX + right; x++)
             {
                 for (int y = startY + 63; y < startY + 67; y++)
                 {
@@ -2149,7 +1659,7 @@ namespace Gravebound.Common.Systems
 
             if (anyChanged && Main.netMode == NetmodeID.Server)
             {
-                NetMessage.SendTileSquare(-1, startX + 8, startY + 63, 45, 4);
+                NetMessage.SendTileSquare(-1, startX + left, startY + 63, right - left + 1, 4);
             }
         }
 
@@ -2255,6 +1765,7 @@ namespace Gravebound.Common.Systems
             }
 
             ConfiscationVault.Remove(key);
+            BroadcastPlayerState(whoAmI);
         }
 
         public void ServerClearPrisonAdmin()
@@ -2305,6 +1816,7 @@ namespace Gravebound.Common.Systems
                 pp.Write(mp.isGhost);
                 pp.Write((short)mp.anchorWhoAmI);
                 pp.Write(mp.inHellPrison);
+                pp.Write(HasVault(mp));
                 pp.Send(targetWhoAmI);
             }
 
@@ -2324,6 +1836,7 @@ namespace Gravebound.Common.Systems
             bp.Write(PrisonTileBounds.Width);
             bp.Write(PrisonTileBounds.Height);
             bp.Write(PrisonGenerated);
+            bp.Write(PrisonLayoutVersion);
             bp.Send(targetWhoAmI);
 
             ModPacket rp = Mod.GetPacket();
@@ -2347,6 +1860,7 @@ namespace Gravebound.Common.Systems
             packet.Write(mp.isGhost);
             packet.Write((short)mp.anchorWhoAmI);
             packet.Write(mp.inHellPrison);
+            packet.Write(HasVault(mp));
             packet.Send();
         }
 
@@ -2373,6 +1887,7 @@ namespace Gravebound.Common.Systems
             packet.Write(PrisonTileBounds.Width);
             packet.Write(PrisonTileBounds.Height);
             packet.Write(PrisonGenerated);
+            packet.Write(PrisonLayoutVersion);
             packet.Send();
         }
 
@@ -2445,8 +1960,9 @@ namespace Gravebound.Common.Systems
             PrisonEscapeAlerted = escapeAlerted;
         }
 
-        public void ApplyPrisonBounds(Rectangle rect, bool generated)
+        public void ApplyPrisonBounds(Rectangle rect, bool generated, int layout)
         {
+            PrisonLayoutVersion = layout;
             PrisonTileBounds = rect;
             PrisonGenerated = generated;
         }
@@ -2698,73 +2214,6 @@ namespace Gravebound.Common.Systems
                 sb.End();
             }
 
-            // 7. Auto-sized "BRING THEM BACK!" Quest Card with live recipe checklist (left margin below buffs)
-            if (_questActive && Main.LocalPlayer != null && Main.LocalPlayer.active
-                && !Main.LocalPlayer.GetModPlayer<GraveboundPlayer>().isGhost
-                && PortalCutsceneSystem.Instance?.IsPlaying != true)
-            {
-                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
-                    DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
-
-                Player lp = Main.LocalPlayer;
-                float s = MathHelper.Clamp(Main.screenHeight / 1080f, 0.80f, 1.25f);
-                var qf = FontAssets.MouseText.Value;
-                float titleScale = 0.90f * s;
-                float bodyScale = 0.78f * s;
-                float padX = 14f * s;
-
-                string title = "QUEST: BRING THEM BACK!";
-                string line1;
-                string line2;
-                Color line2Color;
-
-                if (_questStage <= 1)
-                {
-                    int ironBars = lp.CountItem(ItemID.IronBar) + lp.CountItem(ItemID.LeadBar);
-                    int stars = lp.CountItem(ItemID.FallenStar);
-                    bool haveAll = ironBars >= 3 && stars >= 1;
-
-                    line1 = "1. Craft an Altar Temple Compass";
-                    line2 = $"   Need: {ironBars}/3 Iron/Lead Bars   +   {stars}/1 Fallen Star";
-                    line2Color = haveAll ? new Color(110, 238, 158) : new Color(235, 204, 132);
-                }
-                else
-                {
-                    line1 = "2. Follow the Compass beacon to the Revival Temple";
-                    var cfg = ModContent.GetInstance<GraveboundConfig>();
-                    line2 = $"   Hold the circle for {cfg.RitualDurationSeconds}s • Tithe of {cfg.AltarTitheSilver} silver";
-                    line2Color = new Color(150, 224, 255);
-                }
-
-                float wTitle = qf.MeasureString(title).X * titleScale;
-                float w1 = qf.MeasureString(line1).X * bodyScale;
-                float w2 = qf.MeasureString(line2).X * bodyScale;
-                float contentW = Math.Max(wTitle, Math.Max(w1, w2));
-
-                float lineH = 22f * s;
-                int qx = (int)(20 * s);
-                int qy = (int)(178 * s);
-                int qw = (int)Math.Ceiling(contentW + padX * 2f + 6f);
-                int qh = (int)Math.Ceiling(10 * s + lineH * 3f + 8 * s);
-
-                Color accent = _questStage <= 1 ? new Color(96, 198, 240) : new Color(110, 238, 158);
-                Color border = new(74, 92, 118, 235);
-
-                // Clean framed obsidian panel (never overflows text!)
-                sb.Draw(pixel, new Rectangle(qx - 1, qy - 1, qw + 2, qh + 2), border);
-                sb.Draw(pixel, new Rectangle(qx, qy, qw, qh), new Color(14, 18, 28, 232));
-                sb.Draw(pixel, new Rectangle(qx, qy, 4, qh), accent);
-
-                float tx = qx + padX + 2f;
-                Utils.DrawBorderStringFourWay(sb, qf, title, tx, qy + 8 * s,
-                    new Color(218, 174, 82), Color.Black, Vector2.Zero, titleScale);
-                Utils.DrawBorderStringFourWay(sb, qf, line1, tx, qy + 8 * s + lineH,
-                    new Color(236, 242, 250), Color.Black, Vector2.Zero, bodyScale);
-                Utils.DrawBorderStringFourWay(sb, qf, line2, tx, qy + 8 * s + lineH * 2f,
-                    line2Color, Color.Black, Vector2.Zero, bodyScale);
-
-                sb.End();
-            }
         }
 
         private static void DrawSpectralChain(SpriteBatch sb, Texture2D pixel, Vector2 start, Vector2 end)

@@ -67,3 +67,25 @@ for name, size in {"Hood_Head": (40,1120), "Shirt_Body": (360,224), "Pants_Legs"
 assert items == 15 and sheets == 19
 print(f"{len(paths)} textures, {items} item icons, {frames} animation frames across {sheets} sheets passed.")
 print("Multiplayer, world load and inventory source checks passed.")
+
+# Every item, including the wearable set, has both a native recipe and a localized name.
+book = (root / 'Common/Systems/RecipeBook.cs').read_text()
+catalog = [p.stem for p in (root / 'Content/Items').rglob('*.cs') if p.with_suffix('.png').is_file()]
+registered = re.findall(r'^            Add<(\w+)>\(\d+,', book, re.M)
+assert set(catalog) == set(registered), set(catalog) ^ set(registered)
+assert len(registered) == 19
+assert 'recipe.Register();' in book and 'recipe.AddRecipeGroup(RecipeGroupID.IronBar' in book
+assert 'AddTile(' not in book
+names = (root / 'Localization/en-US_Mods.Gravebound.hjson').read_text()
+for name in catalog:
+    assert len(re.findall(r'\b'+name+r':\s*\{\s*DisplayName:',names))==1, name
+assert 'Tooltip: ""' not in names and 'Mods: {' not in names
+admin = (root / 'Common/Systems/AdminTools.cs').read_text()
+commands = (root / 'Common/Commands/GraveboundCommands.cs').read_text()
+assert 'QuickSpawnItem' not in commands and 'CommandType.Console' in commands
+assert 'if (!Allowed(id))' in admin and 'NetMessage.DoesPlayerSlotCountAsAHost(id)' in admin
+assert 'AdminTools.Execute(whoAmI,' in packets and 'RequestLeaveGhost' not in packets
+assert 'KeyRegistered = AdminSession = VaultWaiting = false;' in player
+assert 'bp.Write(PrisonLayoutVersion)' in system and 'packet.Write(PrisonLayoutVersion)' in system
+assert 'packet.Write(HasVault(mp))' in system and 'pp.Write(HasVault(mp))' in system
+print(f"{len(registered)} recipes for all {len(catalog)} items, localization, admin routing and sync checks passed.")

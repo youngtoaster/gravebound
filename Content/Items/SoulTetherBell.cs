@@ -26,17 +26,5 @@ namespace Gravebound.Content.Items
             Item.value = Item.buyPrice(gold: 1);
             Item.UseSound = SoundID.Item35;
         }
-
-        public override void AddRecipes()
-        {
-            foreach (int metal in new[] { ItemID.GoldBar, ItemID.PlatinumBar })
-            {
-                CreateRecipe()
-                    .AddRecipeGroup(RecipeGroupID.IronBar, 4)
-                    .AddIngredient(metal, 2)
-                    .AddIngredient(ItemID.FallenStar, 2)
-                    .Register();
-            }
-        }
     }
 }

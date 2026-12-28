@@ -1,357 +1,176 @@
-Mods: {
-	Gravebound: {
-		Keybinds.DropGhostLantern.DisplayName: Drop Ghost Lantern
-
-		Configs: {
-			GraveboundConfig: {
-				DisplayName: Gravebound Server Settings
-
-				Headers: {
-					SpiritSystem: Spirit & Haunt System
-					ReviveRitual: Revive Ritual
-					AshenGaol: The Ashen Gaol (Hell Prison)
-				}
-
-				GhostTetherRadius: {
-					Label: Ghost Tether Radius (px)
-					Tooltip: Maximum distance a Wandering Spirit can drift from its living anchor (default 240 px = 15 blocks).
-				}
-
-				SpiritsHumRadius: {
-					Label: Spirit's Hum Aura Radius (px)
-					Tooltip: Distance within which a ghost grants its anchor the Spirit's Hum regen buff.
-				}
-
-				GhostLanternDurationSeconds: {
-					Label: Ghost Lantern Duration (s)
-					Tooltip: How long dropped Ghost Lantern markers remain visible to living players.
-				}
-
-				GhostMoveSpeed: {
-					Label: Ghost Flight Speed
-					Tooltip: Movement speed while phasing through tiles as a Wandering Spirit.
-				}
-
-				RitualDurationSeconds: {
-					Label: Ritual Chant Duration (s)
-					Tooltip: Seconds living players must hold the chalk circle to complete a Revive or Escape ritual.
-				}
-
-				RitualCircleRadius: {
-					Label: Ritual Circle Radius (px)
-					Tooltip: Radius of the chalk circle around Revive Temple and Black Chapel altars.
-				}
-
-				AltarTitheSilver: {
-					Label: Revive Altar Tithe (Silver)
-					Tooltip: Silver coins paid to initiate the Overworld Revive Temple ritual.
-				}
-
-				AltarReviveServerWide: {
-					Label: Revive All Ghosts Server-Wide
-					Tooltip: When enabled, completing the Revive Temple ritual revives every ghost online.
-				}
-
-				AltarReviveLocalRange: {
-					Label: Local Revive Range (px)
-					Tooltip: Used when Server-Wide revive is disabled.
-				}
-
-				VaultBailHellScripCost: {
-					Label: Confiscation Vault Bail (Hell-Scrip)
-					Tooltip: Hell-Scrip cost to unlock your vault without a lockpick or defeating the Warden.
-				}
-
-				AllowSubworldLibraryIfInstalled: {
-					Label: Prefer SubworldLibrary (If Installed)
-					Tooltip: Soft-checks for SubworldLibrary; automatically uses the protected Underworld zone when absent.
-				}
-
-				ProtectPrisonZone: {
-					Label: Protect Prison Structure
-					Tooltip: Prevents breaking or placing non-Brimstone tiles inside The Ashen Gaol.
-				}
-			}
-		}
-
-		Buffs: {
-			SpiritsHum: {
-				DisplayName: Spirit's Hum
-				Description: A tethered ally whispers close by. Slightly increased life and mana regeneration.
-			}
-
-			ResurrectionWeakness: {
-				DisplayName: Resurrection Weakness
-				Description: Freshly pulled from the veil. Reduced defense, damage, and speed.
-			}
-		}
-
-		Items: {
-			HellfirePentagramTome: {
-				DisplayName: Pentagram Seal
-				Tooltip: One-time-use spell. Calls a blazing pentagram and beam of light to drag a ghost into The Ashen Gaol.
-			}
-
-			AbyssalPortalTome: {
-				DisplayName: Portal of Damnation
-				Tooltip: One-time-use spell. Tears open a Hellfire Portal so demon hands drag a ghost into The Ashen Gaol.
-			}
-
-			AltarTempleCompass: {
-				DisplayName: Altar Temple Compass
-				Tooltip: Points straight to the closest Revive Temple Altar to complete the BRING THEM BACK! quest.
-			}
-
-			AshenCleaver: {
-				DisplayName: Ashen Cleaver
-				Tooltip: Contraband prison greatsword forged in Brimstone. Burns demons on hit.
-			}
-
-			SoulTetherBell: {
-				DisplayName: Soul Tether Bell
-				Tooltip: Rings once to pull the nearest Wandering Spirit back at 35% HP with Resurrection Weakness.
-			}
-
-			LazarusIncense: {
-				DisplayName: Lazarus Incense
-				Tooltip: Burns sacred ash to revive up to 3 Wandering Spirits simultaneously at 50% HP.
-			}
-
-			HellScrip: {
-				DisplayName: Hell-Scrip
-				Tooltip: Iron token stamped in The Ashen Gaol. Accepted by the Demon Warden.
-			}
-
-			BrimstoneChunk: {
-				DisplayName: Brimstone Chunk
-				Tooltip: Warm volcanic ore mined from prison veins. Craft into Hell-Scrip or Brimstone Infusion.
-			}
-
-			VaultLockpick: {
-				DisplayName: Vault Lockpick
-				Tooltip: Snaps open the Confiscation Vault inside The Ashen Gaol to recover your stripped gear.
-			}
-
-			BrimstoneInfusion: {
-				DisplayName: Brimstone Infusion
-				Tooltip: Restores 100 life and grants Wrath for 2 minutes.
-			}
-
-			ReviveTempleAltarItem: {
-				DisplayName: Revive Temple Altar
-				Tooltip: Gothic altar for holding a 10-second tithe ritual to summon fallen spirits.
-			}
-
-			BlackChapelAltarItem: {
-				DisplayName: Black Chapel Altar
-				Tooltip: Hell's escape altar. Complete the chant to break free from The Ashen Gaol.
-			}
-
-			PrisonRagsHood: {
-				DisplayName: Burlap Prison Hood
-				Tooltip: Tattered hood issued inside The Ashen Gaol.
-			}
-
-			PrisonRagsShirt: {
-				DisplayName: Burlap Prison Tunic
-				Tooltip: Rough sackcloth bound in rusted iron.
-			}
-
-			PrisonRagsPants: {
-				DisplayName: Burlap Prison Trousers
-				Tooltip: Worn trousers smelling of ash and sulfur.
-			}
-		}
-
-		Tiles: {
-			ReviveTempleAltar.MapEntry: Revive Temple Altar
-			BlackChapelAltar.MapEntry: Black Chapel Altar
-			ConfiscationVaultChest.MapEntry: Confiscation Vault
-			BrimstoneOre.MapEntry: Brimstone Ore
-		}
-
-		NPCs: {
-			DemonWardenNPC.DisplayName: Demon Warden
-			IronImpGuard.DisplayName: Iron Imp Guard
-			WardenOfThePit.DisplayName: Warden of the Pit
-			RitualWraith.DisplayName: Ritual Wraith
-		}
-	}
-}
-
 Keybinds.DropGhostLantern.DisplayName: Drop Ghost Lantern
 
-Tiles: {
-	BlackChapelAltar.MapEntry: Black Chapel Altar
-	BrimstoneOre.MapEntry: Brimstone Ore
-	ConfiscationVaultChest.MapEntry: Confiscation Vault Chest
-	ReviveTempleAltar.MapEntry: Revive Temple Altar
+Configs: {
+	GraveboundConfig: {
+		DisplayName: Gravebound Server Settings
+
+		Headers: {
+			SpiritSystem: Spirit & Haunt System
+			ReviveRitual: Revive Ritual
+			AshenGaol: The Ashen Gaol (Hell Prison)
+		}
+
+		GhostTetherRadius: {
+			Label: Ghost Tether Radius (px)
+			Tooltip: Maximum distance a Wandering Spirit can drift from its living anchor (default 240 px = 15 blocks).
+		}
+
+		SpiritsHumRadius: {
+			Label: Spirit's Hum Aura Radius (px)
+			Tooltip: Distance within which a ghost grants its anchor the Spirit's Hum regen buff.
+		}
+
+		GhostLanternDurationSeconds: {
+			Label: Ghost Lantern Duration (s)
+			Tooltip: How long dropped Ghost Lantern markers remain visible to living players.
+		}
+
+		GhostMoveSpeed: {
+			Label: Ghost Flight Speed
+			Tooltip: Movement speed while phasing through tiles as a Wandering Spirit.
+		}
+
+		RitualDurationSeconds: {
+			Label: Ritual Chant Duration (s)
+			Tooltip: Seconds living players must hold the chalk circle to complete a Revive or Escape ritual.
+		}
+
+		RitualCircleRadius: {
+			Label: Ritual Circle Radius (px)
+			Tooltip: Radius of the chalk circle around Revive Temple and Black Chapel altars.
+		}
+
+		AltarTitheSilver: {
+			Label: Revive Altar Tithe (Silver)
+			Tooltip: Silver coins paid to initiate the Overworld Revive Temple ritual.
+		}
+
+		AltarReviveServerWide: {
+			Label: Revive All Ghosts Server-Wide
+			Tooltip: When enabled, completing the Revive Temple ritual revives every ghost online.
+		}
+
+		AltarReviveLocalRange: {
+			Label: Local Revive Range (px)
+			Tooltip: Used when Server-Wide revive is disabled.
+		}
+
+		VaultBailHellScripCost: {
+			Label: Confiscation Vault Bail (Hell-Scrip)
+			Tooltip: Hell-Scrip cost to unlock your vault without a lockpick or defeating the Warden.
+		}
+
+		AllowSubworldLibraryIfInstalled: {
+			Label: Prefer SubworldLibrary (If Installed)
+			Tooltip: Soft-checks for SubworldLibrary; automatically uses the protected Underworld zone when absent.
+		}
+
+		ProtectPrisonZone: {
+			Label: Protect Prison Structure
+			Tooltip: Prevents breaking or placing non-Brimstone tiles inside The Ashen Gaol.
+		}
+	}
 }
 
 Buffs: {
-	ResurrectionWeakness: {
-		DisplayName: Resurrection Weakness
-		Description: Mods.Gravebound.Buffs.ResurrectionWeakness.Description
+	SpiritsHum: {
+		DisplayName: Spirit's Hum
+		Description: A tethered ally whispers close by. Slightly increased life and mana regeneration.
 	}
 
-	SpiritsHum: {
-		DisplayName: Spirits Hum
-		Description: Mods.Gravebound.Buffs.SpiritsHum.Description
+	ResurrectionWeakness: {
+		DisplayName: Resurrection Weakness
+		Description: Freshly pulled from the veil. Reduced defense, damage, and speed.
 	}
 }
 
 Items: {
-	PrisonRagsHood: {
-		DisplayName: Prison Rags Hood
-		Tooltip: ""
-	}
-
-	PrisonRagsPants: {
-		DisplayName: Prison Rags Pants
-		Tooltip: ""
-	}
-
-	PrisonRagsShirt: {
-		DisplayName: Prison Rags Shirt
-		Tooltip: ""
-	}
-
-	BlackChapelAltarItem: {
-		DisplayName: Black Chapel Altar Item
-		Tooltip: ""
-	}
-
-	BrimstoneChunk: {
-		DisplayName: Brimstone Chunk
-		Tooltip: ""
-	}
-
-	BrimstoneInfusion: {
-		DisplayName: Brimstone Infusion
-		Tooltip: ""
-	}
-
-	HellScrip: {
-		DisplayName: Hell Scrip
-		Tooltip: ""
-	}
-
-	LazarusIncense: {
-		DisplayName: Lazarus Incense
-		Tooltip: ""
-	}
-
-	ReviveTempleAltarItem: {
-		DisplayName: Revive Temple Altar Item
-		Tooltip: ""
-	}
-
-	SoulTetherBell: {
-		DisplayName: Soul Tether Bell
-		Tooltip: ""
-	}
-
-	VaultLockpick: {
-		DisplayName: Vault Lockpick
-		Tooltip: ""
-	}
-
-	AshenCleaver: {
-		DisplayName: Ashen Cleaver
-		Tooltip: ""
+	HellfirePentagramTome: {
+		DisplayName: Pentagram Seal
+		Tooltip: One-time-use spell. Calls a blazing pentagram and beam of light to drag a ghost into The Ashen Gaol.
 	}
 
 	AbyssalPortalTome: {
-		DisplayName: Abyssal Portal Tome
-		Tooltip: ""
+		DisplayName: Portal of Damnation
+		Tooltip: One-time-use spell. Tears open a Hellfire Portal so demon hands drag a ghost into The Ashen Gaol.
 	}
 
 	AltarTempleCompass: {
 		DisplayName: Altar Temple Compass
-		Tooltip: ""
+		Tooltip: Points straight to the closest Revive Temple Altar to complete the BRING THEM BACK! quest.
 	}
 
-	HellfirePentagramTome: {
-		DisplayName: Hellfire Pentagram Tome
-		Tooltip: ""
+	AshenCleaver: {
+		DisplayName: Ashen Cleaver
+		Tooltip: Contraband prison greatsword forged in Brimstone. Burns demons on hit.
 	}
+
+	SoulTetherBell: {
+		DisplayName: Soul Tether Bell
+		Tooltip: Rings once to pull the nearest Wandering Spirit back at 35% HP with Resurrection Weakness.
+	}
+
+	LazarusIncense: {
+		DisplayName: Lazarus Incense
+		Tooltip: Burns sacred ash to revive up to 3 Wandering Spirits simultaneously at 50% HP.
+	}
+
+	HellScrip: {
+		DisplayName: Hell-Scrip
+		Tooltip: Iron token stamped in The Ashen Gaol. Accepted by the Demon Warden.
+	}
+
+	BrimstoneChunk: {
+		DisplayName: Brimstone Chunk
+		Tooltip: Warm volcanic ore mined from prison veins. Craft into Hell-Scrip or Brimstone Infusion.
+	}
+
+	VaultLockpick: {
+		DisplayName: Vault Lockpick
+		Tooltip: Snaps open the Confiscation Vault inside The Ashen Gaol to recover your stripped gear.
+	}
+
+	BrimstoneInfusion: {
+		DisplayName: Brimstone Infusion
+		Tooltip: Restores 100 life and grants Wrath for 2 minutes.
+	}
+
+	ReviveTempleAltarItem: {
+		DisplayName: Revive Temple Altar
+		Tooltip: Gothic altar for holding a tithe ritual to summon fallen spirits.
+	}
+
+	BlackChapelAltarItem: {
+		DisplayName: Black Chapel Altar
+		Tooltip: Hold the escape ritual inside the Gaol. A placed altar outside can rescue allies after the Warden falls.
+	}
+
+	PrisonRagsHood: {
+		DisplayName: Burlap Prison Hood
+		Tooltip: Tattered hood issued inside The Ashen Gaol.
+	}
+
+	PrisonRagsShirt: {
+		DisplayName: Burlap Prison Tunic
+		Tooltip: Rough sackcloth bound in rusted iron.
+	}
+
+	PrisonRagsPants: {
+		DisplayName: Burlap Prison Trousers
+		Tooltip: Worn trousers smelling of ash and sulfur.
+	}
+}
+
+Tiles: {
+	ReviveTempleAltar.MapEntry: Revive Temple Altar
+	BlackChapelAltar.MapEntry: Black Chapel Altar
+	ConfiscationVaultChest.MapEntry: Confiscation Vault
+	BrimstoneOre.MapEntry: Brimstone Ore
 }
 
 NPCs: {
-	DemonWardenNPC.DisplayName: Demon Warden N P C
+	DemonWardenNPC.DisplayName: Demon Warden
 	IronImpGuard.DisplayName: Iron Imp Guard
+	WardenOfThePit.DisplayName: Warden of the Pit
 	RitualWraith.DisplayName: Ritual Wraith
-	WardenOfThePit.DisplayName: Warden Of The Pit
-}
-
-Configs: {
-	GraveboundConfig: {
-		DisplayName: Gravebound Config
-
-		Headers: {
-			SpiritSystem: Spirit System Header
-			ReviveRitual: Revive Ritual Header
-			AshenGaol: Ashen Gaol Header
-		}
-
-		GhostTetherRadius: {
-			Label: Ghost Tether Radius
-			Tooltip: ""
-		}
-
-		SpiritsHumRadius: {
-			Label: Spirits Hum Radius
-			Tooltip: ""
-		}
-
-		GhostLanternDurationSeconds: {
-			Label: Ghost Lantern Duration Seconds
-			Tooltip: ""
-		}
-
-		GhostMoveSpeed: {
-			Label: Ghost Move Speed
-			Tooltip: ""
-		}
-
-		RitualDurationSeconds: {
-			Label: Ritual Duration Seconds
-			Tooltip: ""
-		}
-
-		RitualCircleRadius: {
-			Label: Ritual Circle Radius
-			Tooltip: ""
-		}
-
-		AltarTitheSilver: {
-			Label: Altar Tithe Silver
-			Tooltip: ""
-		}
-
-		AltarReviveServerWide: {
-			Label: Altar Revive Server Wide
-			Tooltip: ""
-		}
-
-		AltarReviveLocalRange: {
-			Label: Altar Revive Local Range
-			Tooltip: ""
-		}
-
-		VaultBailHellScripCost: {
-			Label: Vault Bail Hell Scrip Cost
-			Tooltip: ""
-		}
-
-		AllowSubworldLibraryIfInstalled: {
-			Label: Allow Subworld Library If Installed
-			Tooltip: ""
-		}
-
-		ProtectPrisonZone: {
-			Label: Protect Prison Zone
-			Tooltip: ""
-		}
-	}
 }

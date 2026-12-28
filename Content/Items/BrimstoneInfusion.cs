@@ -31,13 +31,5 @@ namespace Gravebound.Content.Items
             Item.healLife = 100;
             Item.potion = true;
         }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe()
-                .AddIngredient<BrimstoneChunk>(4)
-                .AddIngredient(ItemID.BottledWater)
-                .Register();
-        }
     }
 }

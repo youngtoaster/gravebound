@@ -26,15 +26,5 @@ namespace Gravebound.Content.Items
             Item.value = Item.buyPrice(gold: 8);
             Item.UseSound = SoundID.Item29;
         }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe()
-                .AddIngredient<SoulTetherBell>(2)
-                .AddIngredient(ItemID.LifeCrystal, 1)
-                .AddIngredient(ItemID.ManaCrystal, 1)
-                .AddIngredient(ItemID.HellstoneBar, 5)
-                .Register();
-        }
     }
 }

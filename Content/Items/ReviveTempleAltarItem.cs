@@ -21,14 +21,5 @@ namespace Gravebound.Content.Items
             Item.rare = ItemRarityID.Blue;
             Item.value = Item.buyPrice(gold: 2);
         }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe()
-                .AddIngredient(ItemID.StoneBlock, 20)
-                .AddIngredient(ItemID.Torch, 4)
-                .AddIngredient(ItemID.FallenStar, 3)
-                .Register();
-        }
     }
 }

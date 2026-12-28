@@ -66,7 +66,7 @@ namespace Gravebound.Common.Systems
 
         public override void UpdateUI(GameTime gameTime)
         {
-            if (PortalCutsceneSystem.Instance?.IsPlaying == true) return;
+            if (FieldGuide.Visible || PortalCutsceneSystem.Instance?.IsPlaying == true) return;
             _lastUpdateGameTime = gameTime;
 
             bool showSwap = Main.LocalPlayer != null
@@ -105,7 +105,7 @@ namespace Gravebound.Common.Systems
 
         public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
         {
-            if (PortalCutsceneSystem.Instance?.IsPlaying == true) return;
+            if (FieldGuide.Visible || PortalCutsceneSystem.Instance?.IsPlaying == true) return;
             int inventoryIndex = layers.FindIndex(layer => layer.Name.Equals("Vanilla: Inventory"));
             if (inventoryIndex != -1)
             {

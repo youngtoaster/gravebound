@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("One-click installer for the Gravebound tModLoader mod by FatGoats")]
 [assembly: AssemblyCompany("FatGoats")]
 [assembly: AssemblyProduct("Gravebound")]
-[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
 
 namespace GraveboundInstaller
 {
@@ -22,7 +22,7 @@ namespace GraveboundInstaller
     {
         public const string ModFileName = "Gravebound.tmod";
         public const string ModInternalName = "Gravebound";
-        public const string ModVersion = "3.3.0";
+        public const string ModVersion = "3.4.0";
 
         [STAThread]
         static int Main(string[] args)

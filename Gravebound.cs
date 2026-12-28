@@ -28,7 +28,7 @@ namespace Gravebound
         RequestSyncSnapshot = 8,
         RequestJoinPrison = 9,
         AnchorDecisionResponse = 10,
-        RequestLeaveGhost = 11,
+        RequestAdmin = 11,
         RequestLocateAltar = 12,
         RequestRepromptGhost = 13,
 
@@ -48,7 +48,9 @@ namespace Gravebound
         SetReviveWaypoint = 32,
         StartPortalCutscene = 33,
         StartTypedCutscene = 34,
-        SpendSpiritRite = 35
+        SpendSpiritRite = 35,
+        ShowAdmin = 36,
+        StartObjective = 37
     }
 
     public enum VfxEventType : byte
@@ -181,8 +183,16 @@ namespace Gravebound
                         break;
                     }
 
-                case PacketType.RequestLeaveGhost:
-                    GraveboundSystem.Instance?.ServerLeaveTestGhost(whoAmI);
+                case PacketType.RequestAdmin:
+                    AdminTools.Execute(whoAmI, (TestAction)reader.ReadByte(), reader.ReadInt16(), reader.ReadByte());
+                    break;
+
+                case PacketType.ShowAdmin:
+                    FieldGuide.Open(true);
+                    break;
+
+                case PacketType.StartObjective:
+                    GraveboundSystem.Instance?.StartObjective(reader.ReadByte(), reader.ReadBoolean());
                     break;
 
                 case PacketType.RequestLocateAltar:
@@ -266,12 +276,14 @@ namespace Gravebound
                         bool isGhost = reader.ReadBoolean();
                         int anchorIdx = reader.ReadInt16();
                         bool inPrison = reader.ReadBoolean();
+                        bool stored = reader.ReadBoolean();
                         if (playerIdx < Main.maxPlayers)
                         {
                             Player p = Main.player[playerIdx];
                             if (p != null)
                             {
                                 var mp = p.GetModPlayer<GraveboundPlayer>();
+                                mp.VaultWaiting = stored;
                                 mp.ApplySyncedState(isGhost, anchorIdx, inPrison);
                             }
                         }
@@ -296,7 +308,7 @@ namespace Gravebound
                         int w = reader.ReadInt32();
                         int h = reader.ReadInt32();
                         bool generated = reader.ReadBoolean();
-                        GraveboundSystem.Instance?.ApplyPrisonBounds(new Rectangle(x, y, w, h), generated);
+                        GraveboundSystem.Instance?.ApplyPrisonBounds(new Rectangle(x, y, w, h), generated, reader.ReadInt32());
                         break;
                     }
 

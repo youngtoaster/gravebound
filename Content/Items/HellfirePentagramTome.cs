@@ -30,14 +30,5 @@ namespace Gravebound.Content.Items
             Item.value = Item.buyPrice(gold: 1);
             Item.UseSound = SoundID.Item119;
         }
-
-        public override void AddRecipes()
-        {
-            CreateRecipe()
-                .AddIngredient(ItemID.StoneBlock, 6)
-                .AddIngredient(ItemID.Torch, 4)
-                .AddIngredient(ItemID.FallenStar, 1)
-                .Register();
-        }
     }
 }
