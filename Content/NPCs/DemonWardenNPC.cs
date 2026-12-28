@@ -109,7 +109,7 @@ namespace Gravebound.Content.NPCs
         public override void SetChatButtons(ref string button, ref string button2)
         {
             button = "Contraband";
-            button2 = "Summon Pit Warden";
+            button2 = "Prison map";
         }
 
         public override void OnChatButtonClicked(bool firstButton, ref string shop)
@@ -120,14 +120,9 @@ namespace Gravebound.Content.NPCs
             }
             else
             {
-                if (Main.netMode == NetmodeID.SinglePlayer)
-                {
-                    GraveboundSystem.Instance?.ServerSpawnWardenAdmin(NPC.Center);
-                }
-                else
-                {
-                    Main.NewText("Use /gb_spawnwarden or approach the east chamber to challenge the Warden of the Pit.", new Color(255, 165, 95));
-                }
+                Main.LocalPlayer.SetTalkNPC(-1);
+                Main.npcChatText = "";
+                FieldGuide.OpenMap();
             }
         }
 

@@ -20,6 +20,7 @@ namespace Gravebound.Common.Systems
         private static bool _admin, _returnInventory, _pressed, _wasDown;
         private static int _tab, _selected, _pin = -1, _cast = 1;
         private static Option? _confirm;
+        private static Texture2D _map;
         internal static bool Visible { get; private set; }
         private static Vector2 _origin, _mouse;
         private static float _zoom;
@@ -76,6 +77,12 @@ namespace Gravebound.Common.Systems
             SoundEngine.PlaySound(SoundID.MenuOpen);
         }
 
+        internal static void OpenMap()
+        {
+            Open(false);
+            if (Visible) _tab = 5;
+        }
+
         private static void Close(bool restore = true)
         {
             if (!Visible) return;
@@ -92,7 +99,13 @@ namespace Gravebound.Common.Systems
             _pin = -1;
             _confirm = null;
         }
-        public override void Unload() => ClearWorld();
+        public override void Unload()
+        {
+            ClearWorld();
+            Texture2D old = _map;
+            _map = null;
+            if (old != null) Main.QueueMainThreadAction(() => old.Dispose());
+        }
 
         public override void UpdateUI(GameTime gameTime)
         {
@@ -185,6 +198,8 @@ namespace Gravebound.Common.Systems
             Box(0,0,740,3,Gold);
             Label("GRAVEBOUND",20,15,170,Gold,1.12f);
             Label(_admin ? "ADMIN   /   TESTING" : "FIELD GUIDE",191,20,227,Soft,.78f);
+            if (_confirm == null && Button(476,11,154,30,_tab == 5 ? "Back to items" : "Prison map",_tab == 5))
+                _tab = _tab == 5 ? 0 : 5;
             if (Button(639,11,84,30,"Close")) { Close(); return true; }
             if (_confirm is Option confirm)
             {
@@ -204,9 +219,11 @@ namespace Gravebound.Common.Systems
             }
             else
             {
-                Label("All recipes are crafted by hand. Pin one to track your materials.",20,60,692,Soft);
+                Label(_tab == 5 ? "THE ASHEN GAOL   /   HOLLOW CROWN" :
+                    "All recipes are crafted by hand. Pin one to track your materials.",20,60,692,Soft);
             }
             if (_tab == 0) DrawRecipes(p);
+            else if (_tab == 5) DrawMap(p);
             else if (_tab == 4) DrawScenes();
             else
             {
@@ -276,6 +293,74 @@ namespace Gravebound.Common.Systems
                 }
             }
             else Label("Counts include the items you carry in your inventory.",320,404,399,Soft,.8f);
+        }
+
+        // Use the generator's exact tile grid instead of drawing a separate, drifting diagram.
+        private static void DrawMap(Player player)
+        {
+            var sys = GraveboundSystem.Instance;
+            if (sys.PrisonGenerated && !sys.Crown)
+            {
+                Label("LEGACY GAOL   /   LAYOUT " + sys.PrisonLayoutVersion,33,130,644,Gold,1.1f);
+                Label("Cells and quarry lie west. The merchant is in the lower market.",33,186,648,Text);
+                Label("Head east for the vault above and the chapel below.",33,227,648,Text);
+                Label("The host can switch to the Hollow Crown in Testing. Back up the world first.",33,313,660,Soft);
+                return;
+            }
+            const int w = GaolPlan.Width, h = GaolPlan.Height;
+            if (_map == null)
+            {
+                var plan = GaolPlan.Build();
+                Color[] pixels = new Color[w*h];
+                for (int y=0; y<h; y++)
+                for (int x=0; x<w; x++)
+                    pixels[y*w+x] = plan.Tiles[x,y] switch {
+                        GaolPlan.Block.Iron => new Color(103,110,140),
+                        GaolPlan.Block.Brass => Gold, GaolPlan.Block.Ore => Red,
+                        GaolPlan.Block.Platform => Mint, GaolPlan.Block.Chain => new Color(117,87,75),
+                        GaolPlan.Block.Air => plan.Walls[x,y] switch {
+                            GaolPlan.Back.Ember => new Color(87,38,38),
+                            GaolPlan.Back.Red => new Color(74,42,31),
+                            GaolPlan.Back.Cage => new Color(32,46,59),
+                            _ => new Color(36,34,49)
+                        },
+                        _ => new Color(8,9,17)
+                    };
+                _map = new Texture2D(Main.instance.GraphicsDevice,w,h);
+                _map.SetData(pixels);
+            }
+            int px = (int)player.Center.X/16 - sys.PrisonTileBounds.X;
+            int py = (int)player.Center.Y/16 - sys.PrisonTileBounds.Y;
+            bool here = sys.PrisonGenerated && px>=0 && px<w && py>=0 && py<h;
+            Label(here ? "YOU   /   "+GaolPlan.District(px,py) : "PRISON PLAN   /   220 x 72",40,106,420,Gold);
+            Label(sys.PrisonEscapeAlerted ? "GUARDS ALERT" : "GUARDS CALM",546,106,158,sys.PrisonEscapeAlerted?Red:Mint);
+            Batch.Draw(_map,At(40,147),null,Color.White,0,Vector2.Zero,3*_zoom,SpriteEffects.None,0);
+            void Site(int x,int y,string name,int width)
+            {
+                int cx=40+x*3,cy=147+y*3;
+                Box(cx-width/2-2,cy-30,width+4,18,Ink*.92f);
+                Label(name,cx-width/2,cy-30,width,Text,.65f);
+                Box(cx-2,cy-8,5,5,Gold);
+            }
+            Site(GaolPlan.Spawn,21,"INTAKE",52);
+            Site(79,21,"WATCH",54);
+            Site(134,21,"SENTENCES",79);
+            Site(GaolPlan.Vault,21,"VAULT",50);
+            Site(23,42,"FORGE",48);
+            Site(GaolPlan.Market,42,"MARKET",61);
+            Site(134,42,"BRIDGE",57);
+            Site(193,42,"CHOIR",47);
+            Site(24,63,"QUARRY",62);
+            Site(77,63,"SMUGGLERS",84);
+            Site(GaolPlan.Pit,63,"WARDEN",64);
+            Site(GaolPlan.Chapel,63,"CHAPEL",60);
+            if (here)
+            {
+                Box(40+px*3-5,147+py*3-5,11,11,Ink);
+                Box(40+px*3-3,147+py*3-3,7,7,Mint);
+            }
+            Label("Green platforms connect the decks. Jump to climb or hold Down to descend.",40,383,651,Mint,.82f);
+            Label("Mine in the west. Recover gear upstairs. Escape at the lower east altar.",40,416,651,Soft,.8f);
         }
 
         private static void DrawScenes()

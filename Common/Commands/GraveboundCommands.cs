@@ -76,6 +76,14 @@ namespace Gravebound.Common.Commands
         public override void Action(CommandCaller caller, string input, string[] args) => FieldGuide.Open(false);
     }
 
+    public sealed class GaolMapCommand : ModCommand
+    {
+        public override CommandType Type => CommandType.Chat;
+        public override string Command => "gb_map";
+        public override string Description => "View the Gaol floor plan and your position.";
+        public override void Action(CommandCaller caller, string input, string[] args) => FieldGuide.OpenMap();
+    }
+
     public sealed class GrantTestAccessCommand : ModCommand
     {
         public override CommandType Type => CommandType.Console;

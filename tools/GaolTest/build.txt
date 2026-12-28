@@ -1,0 +1,4 @@
+displayName = Gravebound disposable world test
+author = FatGoats
+version = 1.0
+modReferences = Gravebound
